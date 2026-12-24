@@ -103,23 +103,30 @@ function setTimesFromStarts(starts, ends) {
   save(); renderLines();
 }
 
+async function decodeAny(blob) {
+  const buf = await blob.arrayBuffer(), errs = [];
+  const dec = (ctx) => new Promise((res, rej) => { try { const p = ctx.decodeAudioData(buf.slice(0), res, rej); if (p && p.then) p.then(res, rej); } catch (e) { rej(e); } });
+  const C = window.AudioContext || window.webkitAudioContext, O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (C) { let c; try { c = new C(); const a = await dec(c); try { c.close(); } catch (e) { } return a; } catch (e) { errs.push('A:' + (e && (e.name || e.message) || e)); try { c && c.close(); } catch (_) { } } }
+  for (const r of [44100, 48000]) if (O) { try { return await dec(new O(1, r, r)); } catch (e) { errs.push('O' + r + ':' + (e && (e.name || e.message) || e)); } }
+  throw new Error(errs.join(' ') || 'no decoder');
+}
+function voiceBand(audio) {
+  const n = audio.length, ch = audio.numberOfChannels, sr = audio.sampleRate, x = new Float32Array(n);
+  for (let c = 0; c < ch; c++) { const d = audio.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / ch; }
+  const hpA = Math.exp(-2 * Math.PI * 280 / sr), lpA = Math.exp(-2 * Math.PI * 3400 / sr);
+  let hpY = 0, hpX = 0, lp = 0;
+  for (let k = 0; k < 2; k++) { hpY = 0; hpX = 0; lp = 0; for (let i = 0; i < n; i++) { const v = x[i]; hpY = hpA * (hpY + v - hpX); hpX = v; lp = (1 - lpA) * hpY + lpA * lp; x[i] = lp; } }
+  return x;
+}
 /* auto: find sung phrases from the voice band of the audio, then fit the lines to them */
 $('autoSync').addEventListener('click', async () => {
   const n = lyricLines().length; if (!n || !mediaBlob) return;
   const msg = $('syncMsg'); msg.className = 'hint'; msg.textContent = 'بيسمع الأغنية… ثواني';
   $('autoSync').disabled = true;
   try {
-    const buf = await mediaBlob.arrayBuffer();
-    const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
-    const audio = await new Promise((res, rej) => { const p = ac.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
-    ac.close && ac.close();
-    const sr = 16000, len = Math.ceil(audio.duration * sr);
-    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, oc = new OAC(1, len, sr);
-    const src = oc.createBufferSource(); src.buffer = audio;
-    const hp = oc.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280;
-    const lp = oc.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400;
-    src.connect(hp); hp.connect(lp); lp.connect(oc.destination); src.start();
-    const out = await oc.startRendering(), x = out.getChannelData(0);
+    const audio = await decodeAny(mediaBlob);
+    const sr = audio.sampleRate, x = voiceBand(audio);
     const hop = sr * .05, env = [];
     for (let i = 0; i + hop <= x.length; i += hop) { let s = 0; for (let j = 0; j < hop; j++) s += x[i + j] * x[i + j]; env.push(Math.sqrt(s / hop)); }
     const sm = env.map((v, i) => { let s = 0, c = 0; for (let j = -3; j <= 3; j++) { const u = env[i + j]; if (u !== undefined) { s += u; c++; } } return s / c; });
@@ -134,7 +141,7 @@ $('autoSync').addEventListener('click', async () => {
     setTimesFromStarts(segs.map(s => Math.max(0, s[0] - .15)), segs.map(s => s[1] + .2));
     msg.className = 'okline'; msg.textContent = '✓ اتزامنت. شغّل الأغنية واتأكد، وصحّح أي سطر بـ − و + أو بالضغط.';
   } catch (e) {
-    msg.className = 'err'; msg.textContent = 'ما قدرت أسمع الصوت تلقائياً من الملف ده. استخدم "تصحيح بالضغط".';
+    msg.className = 'err'; msg.textContent = 'ما قدرت أسمع الصوت تلقائياً من الملف ده. استخدم "تصحيح بالضغط". (' + String(e && e.message || e).slice(0, 120) + ')';
   }
   $('autoSync').disabled = false;
 });
@@ -142,18 +149,26 @@ $('autoSync').addEventListener('click', async () => {
 $('tapStart').addEventListener('click', () => {
   tapI = 0; S.times = []; save(); media.currentTime = 0; playMedia();
   $('tapBtn').hidden = false; $('tapHint').hidden = false; $('syncMsg').className = 'hint'; $('syncMsg').textContent = ''; renderLines();
-  $('tapBtn').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  tapLabel(); $('tapBtn').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  setTimeout(() => { if (tapI >= 0 && (media.paused || media.currentTime < .2)) { $('syncMsg').className = 'err'; $('syncMsg').textContent = 'الأغنية ما اشتغلت في جوالك. اضغط "تشغيل الأغنية" وبعدين اضغط زر السطر.'; } }, 1500);
 });
-$('tapBtn').addEventListener('pointerdown', e => {
-  e.preventDefault();
+let lastTap = 0;
+function tapLabel() { const n = lyricLines().length; $('tapBtn').textContent = tapI >= 0 && tapI < n ? `السطر ${AR(tapI + 1)} من ${AR(n)} — اضغط هنا` : 'السطر الجاي'; }
+function onTap(e) {
+  if (e.cancelable) e.preventDefault();
+  const now = performance.now(); if (now - lastTap < 250) return; lastTap = now;
   const L = lyricLines(); if (tapI < 0 || tapI >= L.length) return;
   if (media.paused) playMedia();
   const t = media.currentTime;
   if (tapI > 0 && S.times[tapI - 1]) S.times[tapI - 1].end = t;
   S.times[tapI] = { start: t, end: Math.min(media.duration || t + 8, t + 8) };
-  tapI++; save(); renderLines(); const cur = $('lines').children[tapI - 1]; cur && cur.scrollIntoView({ block: 'nearest' });
-  if (tapI >= L.length) { tapI = -1; $('tapBtn').hidden = true; $('tapHint').hidden = true; $('syncMsg').className = 'okline'; $('syncMsg').textContent = '✓ خلصت كل الأسطر.'; }
-});
+  tapI++; save(); renderLines(); tapLabel();
+  const cur = $('lines').children[tapI - 1]; if (cur) { cur.classList.add('flash'); cur.scrollIntoView({ block: 'nearest' }); }
+  if (navigator.vibrate) try { navigator.vibrate(30); } catch (_) { }
+  if (tapI >= L.length) { tapI = -1; $('tapBtn').hidden = true; $('tapHint').hidden = true; tapLabel(); $('syncMsg').className = 'okline'; $('syncMsg').textContent = '✓ خلصت كل الأسطر. شغّل الأغنية واتأكد.'; }
+}
+for (const ev of (window.PointerEvent ? ['pointerdown'] : ['touchstart', 'mousedown'])) $('tapBtn').addEventListener(ev, onTap, { passive: false });
+$('tapBtn').addEventListener('click', onTap);
 $('playPause').addEventListener('click', () => { if (media.paused) playMedia(); else media.pause(); });
 media.addEventListener('play', () => { $('playPause').textContent = 'إيقاف'; $('pvPlay').textContent = 'إيقاف المعاينة'; });
 media.addEventListener('pause', () => { $('playPause').textContent = 'تشغيل الأغنية'; $('pvPlay').textContent = 'تشغيل المعاينة'; });
