@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قوالب الأغاني للمشرفين</title>
+<meta name="claude:search" content="تطبيق ويب عربي يصنع فيه المشرفون فيديو أغنية رومانسية عمودي لتيكتوك من 50 قالباً بخلفيات متحركة. يرفع المشرف فيديو الأغنية ويختار القالب ويكتب الكلمات ويزامنها مع الغناء ثم يصدّر الفيديو. خطوات كبيرة بألوان ذهبية داكنة.">
+<link rel="preload" href="fonts/aref-ruqaa-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Amiri;src:url(fonts/amiri-arabic-700-normal.woff2) format("woff2");font-weight:700;font-display:block}
+@font-face{font-family:Cairo;src:url(fonts/cairo-arabic-700-normal.woff2) format("woff2");font-weight:700;font-display:block}
+@font-face{font-family:Ruqaa;src:url(fonts/aref-ruqaa-arabic-700-normal.woff2) format("woff2");font-weight:700;font-display:block}
+:root{color-scheme:dark;--bg:#120c08;--card:#1d140d;--ink:#f6ead2;--mute:#cdbb98;--gold:#e2c88f;--gold2:#b8955a;--line:rgba(226,200,143,.26);--ok:#7fd49a;--bad:#ff8f80}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 60% at 50% 0,#2b1b10,#0c0806 70%) fixed;color:var(--ink);font:700 17px/1.6 Cairo,system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html{touch-action:manipulation}
+.vh{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<style>
+header{padding:14px 16px 4px;text-align:center}
+header h1{margin:0;font-size:24px;color:var(--gold)}
+.steps{display:flex;justify-content:center;gap:6px;padding:10px 12px;position:sticky;top:0;z-index:5;background:linear-gradient(#120c08f2,#120c08d8);backdrop-filter:blur(6px)}
+.steps button{flex:1;max-width:110px;display:grid;justify-items:center;gap:2px;background:none;border:0;padding:4px 2px;color:var(--mute);font-size:13px}
+.steps b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);font-size:17px}
+.steps button[aria-current=step]{color:var(--ink)}
+.steps button[aria-current=step] b{background:linear-gradient(180deg,#f3dfae,var(--gold2));color:#2a1a08;border-color:transparent}
+.steps button.done b{border-color:var(--gold);color:var(--gold)}
+main{max-width:620px;margin:0 auto;padding:8px 16px 40px}
+section[hidden]{display:none}
+h2{font-size:22px;margin:12px 0 10px}
+.big{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:60px;border-radius:16px;border:0;padding:10px 18px;font-size:19px;background:linear-gradient(180deg,#f3dfae,var(--gold2));color:#2a1a08}
+.big.alt{background:rgba(255,255,255,.06);color:var(--ink);border:1px solid var(--line)}
+.big:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;margin-top:14px}
+.row>*{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
+.drop{display:grid;place-items:center;gap:8px;min-height:170px;border:2px dashed var(--line);border-radius:18px;text-align:center;padding:16px;background:rgba(255,255,255,.03)}
+.drop svg{width:46px;height:46px;color:var(--gold)}
+.muted{color:var(--mute);font-size:15px;margin:4px 0}
+.okline{color:var(--ok)}
+.err{color:var(--bad)}
+.stagewrap{display:grid;justify-items:center;margin:8px 0}
+.stagewrap canvas{height:min(62vh,calc((100vw - 32px)*16/9));aspect-ratio:9/16;border-radius:18px;box-shadow:0 16px 50px rgba(0,0,0,.6),0 0 0 1px var(--line);background:#000;display:block}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.grid button{position:relative;padding:0;border:3px solid transparent;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:9/16}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.grid span{position:absolute;inset:auto 0 0 0;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:14px 4px 4px;font-size:15px}
+.grid button[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 3px rgba(226,200,143,.35)}
+label.f{display:grid;gap:6px;margin:14px 0}
+label.f input,label.f textarea{width:100%;font-size:18px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#0e0905}
+label.f textarea{min-height:220px;line-height:1.9;resize:vertical}
+.lock{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(226,200,143,.08);border:1px solid var(--line);margin:8px 0}
+.lock svg{width:22px;height:22px;flex:none;color:var(--gold)}
+.lock .t1{font-family:Amiri;font-size:22px}.lock .t2{font-family:Cairo;font-size:22px}
+.lines{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.lines li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.lines li.now{border-color:var(--gold);background:rgba(226,200,143,.12)}
+.lines .tx{font-family:Ruqaa;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lines .tm{font-size:15px;color:var(--mute);direction:ltr;min-width:54px;text-align:center}
+.lines .ctl{display:flex;gap:4px}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);display:grid;place-items:center;font-size:18px}
+.ib svg{width:20px;height:20px}
+.tap{min-height:110px;font-size:26px}
+.now-line{font-family:Ruqaa;font-size:28px;text-align:center;min-height:52px;color:var(--gold)}
+progress{width:100%;height:16px;accent-color:var(--gold)}
+.hint{font-size:14px;color:var(--mute);margin-top:6px}
+</style>
+
+<header><h1>قوالب الأغاني للمشرفين</h1></header>
+<nav class="steps" id="steps" aria-label="الخطوات">
+  <button type="button" data-s="1"><b>١</b>الأغنية</button>
+  <button type="button" data-s="2"><b>٢</b>القالب</button>
+  <button type="button" data-s="3"><b>٣</b>الكلمات</button>
+  <button type="button" data-s="4"><b>٤</b>المزامنة</button>
+  <button type="button" data-s="5"><b>٥</b>التصدير</button>
+</nav>
+
+<main>
+<!-- 1: song video -->
+<section id="s1">
+  <h2>١. ارفع فيديو الأغنية</h2>
+  <label class="drop" for="file">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0-5 5m5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+    <span style="font-size:20px">اضغط هنا واختر فيديو الأغنية من جهازك</span>
+    <span class="muted">صوت الأغنية هو اللي بيدخل في الفيديو النهائي</span>
+  </label>
+  <input id="file" type="file" accept="video/*,audio/*" hidden>
+  <div class="card" id="fileInfo" hidden></div>
+  <video id="media" class="vh" playsinline webkit-playsinline preload="auto"></video>
+  <div class="row"><button class="big" id="next1" disabled>التالي: اختر القالب</button></div>
+  <div class="row"><button class="big alt" id="newProj">مشروع جديد</button></div>
+</section>
+
+<!-- 2: template -->
+<section id="s2" hidden>
+  <h2>٢. اختر القالب</h2>
+  <div class="stagewrap" id="hold2"></div>
+  <p class="muted" id="tplName" style="text-align:center"></p>
+  <div class="row"><button class="big" id="next2">التالي: اكتب الكلمات</button></div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<!-- 3: words -->
+<section id="s3" hidden>
+  <h2>٣. اكتب بيانات الأغنية</h2>
+  <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="t1">منصات وقاص هارون</span></div>
+  <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="t2">المبدع وقاص هارون</span></div>
+  <label class="f">اسم الأغنية<input id="inName" autocomplete="off"></label>
+  <label class="f">اسم صاحب الأغنية الأصلية<input id="inArtist" autocomplete="off"></label>
+  <label class="f">كلمات الأغنية (كل سطر في سطر لوحده)<textarea id="inLyrics"></textarea></label>
+  <div class="row"><button class="big" id="next3">التالي: المزامنة</button></div>
+</section>
+
+<!-- 4: sync -->
+<section id="s4" hidden>
+  <h2>٤. مزامنة الكلمات مع الغناء</h2>
+  <button class="big" id="autoSync">مزامنة تلقائية</button>
+  <p class="hint" id="syncMsg"></p>
+  <div class="card">
+    <div class="now-line" id="nowLine"></div>
+    <div class="row" style="margin-top:6px">
+      <button class="big alt" id="playPause">تشغيل الأغنية</button>
+      <button class="big alt" id="tapStart">تصحيح بالضغط</button>
+    </div>
+    <button class="big tap" id="tapBtn" hidden style="margin-top:12px">السطر الجاي</button>
+    <p class="hint" id="tapHint" hidden>اضغط "السطر الجاي" أول ما المغني يبدأ كل سطر.</p>
+  </div>
+  <ol class="lines" id="lines"></ol>
+  <div class="row"><button class="big" id="next4">التالي: المعاينة والتصدير</button></div>
+</section>
+
+<!-- 5: preview + export -->
+<section id="s5" hidden>
+  <h2>٥. المعاينة والتصدير</h2>
+  <div class="stagewrap" id="hold5"><canvas id="stage" width="1080" height="1920" dir="rtl"></canvas></div>
+  <div class="row"><button class="big alt" id="pvPlay">تشغيل المعاينة</button></div>
+  <div class="card">
+    <button class="big" id="exportBtn">تصدير الفيديو</button>
+    <p class="hint">التصدير بيشغّل الأغنية من أولها لآخرها. خلّي الشاشة مفتوحة والتطبيق قدامك لحدي ما يكمّل.</p>
+    <div id="expBox" hidden>
+      <progress id="expProg" max="1" value="0"></progress>
+      <p class="muted" id="expMsg"></p>
+      <button class="big alt" id="expCancel">إلغاء التصدير</button>
+    </div>
+    <div id="doneBox" hidden>
+      <p class="okline" id="doneMsg"></p>
+      <div class="row"><button class="big" id="dlBtn">تنزيل الفيديو</button><button class="big alt" id="shareBtn" hidden>مشاركة</button></div>
+    </div>
+  </div>
+</section>
+</main>
+<script src="engine.js"></script>
+<script src="templates.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
