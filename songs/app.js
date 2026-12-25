@@ -318,7 +318,7 @@ function frame(now) {
   if (typeof S.designer !== 'string') S.designer = '';
   $('inName').value = S.name; $('inArtist').value = S.artist; $('inDesigner').value = S.designer;
   E.loadImage(TPL[S.tpl]);
-  await document.fonts.load('700 40px Mateen'); await document.fonts.load('700 40px Amiri'); await document.fonts.load('700 40px Cairo');
+  await document.fonts.load('700 40px Mateen'); await document.fonts.load('400 40px Nastaliq'); await document.fonts.load('700 40px Amiri'); await document.fonts.load('700 40px Cairo');
   go(S.hasMedia ? Math.min(S.step || 1, 5) : 1);
   window.__ready = true;
   requestAnimationFrame(frame);
@@ -328,7 +328,7 @@ window.__S = S; window.__go = go;
 /* ---------- updates reach everyone by themselves ----------
    The page checks the published version number; when a newer one is up it reloads itself
    (the project is saved in the phone, so nothing is lost). Never in the middle of an export or while typing a line. */
-const APP_V = 20;
+const APP_V = 21;
 let updWaiting = false;
 async function checkUpdate() {
   try {

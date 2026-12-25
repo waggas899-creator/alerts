@@ -507,18 +507,67 @@ function titleBlock(ctx, T, P, s, t) {
   }
 }
 
-/* «تصميم: …» — the word is fixed, the name is the supervisor's */
-const Y_DES = 1322;
-function designerLine(ctx, P, name) {
+/* «تصميم: …» — the word is fixed, the name is the supervisor's. Calligraphic (Nastaliq) in gold,
+   written on stroke by stroke at the start, then a light sweeps across it and it glows softly. */
+const Y_DES = 1318, DES_FONT = 'Nastaliq';
+let desCache = null;
+function desBitmaps(P, name, key) {
+  if (desCache && desCache.key === key) return desCache;
+  const text = 'تصميم: ' + name;
+  const m = document.createElement('canvas').getContext('2d');
+  let fs = 50; m.font = `400 ${fs}px ${DES_FONT}`; let tw = m.measureText(text).width;
+  if (tw > 760) { fs = Math.floor(fs * 760 / tw); m.font = `400 ${fs}px ${DES_FONT}`; tw = m.measureText(text).width; }
+  const pad = 40, w = Math.ceil(tw + pad * 2), h = Math.ceil(fs * 2.9);
+  const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.font = `400 ${fs}px ${DES_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; return [c, g]; };
+  const cy = h * .46;
+  // gold text with a dark edge
+  const [c1, g1] = mk();
+  g1.shadowColor = 'rgba(0,0,0,.85)'; g1.shadowBlur = 8; g1.shadowOffsetY = 2;
+  const gr = g1.createLinearGradient(0, cy - fs * .9, 0, cy + fs * .9);
+  gr.addColorStop(0, '#fff7dc'); gr.addColorStop(.45, P.frame[2]); gr.addColorStop(.6, '#f2c46a'); gr.addColorStop(1, '#9a6a1e');
+  g1.fillStyle = gr; g1.fillText(text, w / 2, cy);
+  // soft glow
+  const [c2, g2] = mk(); g2.shadowColor = P.glow; g2.shadowBlur = 22; g2.fillStyle = P.glow; g2.fillText(text, w / 2, cy); g2.globalCompositeOperation = 'destination-out'; g2.shadowBlur = 0; g2.fillText(text, w / 2, cy);
+  // white copy for the light sweep
+  const [c3, g3] = mk(); g3.fillStyle = '#fff'; g3.fillText(text, w / 2, cy);
+  desCache = { key, c1, c2, c3, w, h, fs };
+  if (!fontReady(`400 40px ${DES_FONT}`)) desCache.key = '';
+  return desCache;
+}
+function designerAnim(ctx, T, P, name, t) {
   name = (name || '').trim(); if (!name) return;
-  const text = 'تصميم: ' + name, fs = fitFont(ctx, text, 'Mateen', 46, 700);
-  ctx.save(); ctx.font = `700 ${fs}px Mateen`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
-  const tw = ctx.measureText(text).width, g = frameGrad(ctx, P, W / 2 - tw / 2 - 90, W / 2 + tw / 2 + 90);
-  rr(ctx, W / 2 - tw / 2 - 30, Y_DES - fs * .62, tw + 60, fs * 1.3, fs * .65); ctx.fillStyle = 'rgba(0,0,0,.40)'; ctx.fill();
-  ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.globalAlpha = .8;
-  for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(W / 2 + d * (tw / 2 + 42), Y_DES); ctx.lineTo(W / 2 + d * (tw / 2 + 100), Y_DES); ctx.stroke(); }
-  ctx.globalAlpha = 1; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
-  ctx.fillStyle = 'rgba(255,248,232,.95)'; ctx.fillText(text, W / 2, Y_DES + 2);
+  const B = desBitmaps(P, name, T.id + '|' + name), x0 = Math.round(W / 2 - B.w / 2), y0 = Math.round(Y_DES - B.h * .46);
+  const rev = clamp((t - .6) / 2.2), e = 1 - Math.pow(1 - rev, 3);            // write-on, right to left
+  const glow = .55 + .45 * Math.sin(t * 2.2);
+  ctx.save();
+  // dark ribbon behind, grows with the writing
+  const rw = (B.w - 30) * Math.max(.15, e);
+  rr(ctx, W / 2 - rw / 2, Y_DES - B.fs * .78, rw, B.fs * 1.5, B.fs * .75); ctx.fillStyle = `rgba(0,0,0,${.38 * Math.min(1, rev * 3)})`; ctx.fill();
+  const cut = x0 + B.w * (1 - e);
+  ctx.beginPath(); ctx.rect(cut, y0 - 10, B.w + 20, B.h + 20); ctx.clip();
+  ctx.globalAlpha = glow; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(B.c2, x0, y0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(B.c1, x0, y0);
+  // light sweeping across every 4.5 s
+  const sw = ((t - 3) % 4.5 + 4.5) % 4.5 / 1.3;
+  if (rev >= 1 && sw < 1) {
+    const bx = x0 + B.w * (1.1 - sw * 1.3);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(bx, y0); ctx.lineTo(bx + 60, y0); ctx.lineTo(bx + 20, y0 + B.h); ctx.lineTo(bx - 40, y0 + B.h); ctx.closePath(); ctx.clip();
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .55; ctx.drawImage(B.c3, x0, y0); ctx.restore();
+  }
+  ctx.restore();
+  // the pen: a bright spark at the writing edge, then small twinkles
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  if (rev > 0 && rev < 1) {
+    const py = Y_DES + Math.sin(t * 18) * B.fs * .22;
+    ctx.globalAlpha = .95; ctx.drawImage(spr(P.glow), cut - 28, py - 28, 56, 56);
+    ctx.globalAlpha = 1; ctx.drawImage(spr('rgba(255,255,255,1)'), cut - 9, py - 9, 18, 18);
+  } else if (rev >= 1) {
+    for (let k = 0; k < 3; k++) {
+      const ph = (t * .7 + k / 3) % 1, a = Math.sin(ph * Math.PI);
+      const sx = x0 + 40 + hash(k * 13 + Math.floor(t * .7 + k / 3)) * (B.w - 80), sy = Y_DES - B.fs * .6 + hash(k * 7 + Math.floor(t * .7 + k / 3)) * B.fs * 1.2;
+      ctx.globalAlpha = a * .9; ctx.drawImage(spr('rgba(255,250,220,1)'), sx - 7, sy - 7, 14, 14);
+    }
+  }
   ctx.restore();
 }
 
@@ -547,7 +596,6 @@ function overlay(T, P, s) {
   const s1 = line(ctx, LOCK_TOP, 'Mateen', 64, 168, 640, P.top);
   ornament(ctx, P, 178, 330);
   titleBlock(ctx, T, P, s, 0);
-  designerLine(ctx, P, s.designer);
   const s2 = fitFont(ctx, LOCK_NAME, 'Cairo', 116, 960);
   drawFrame(ctx, T, P, 0);
   const res = { key, c, s1, s2 };
@@ -575,6 +623,7 @@ function render(ctx, T, s, t, scale) {
   ctx.drawImage(ov.c, 0, 0);
   sheen(ctx, LOCK_TOP, 'Mateen', ov.s1, 168, t, 5 + T.cam % 4, .2);
   sheen(ctx, LOCK_NAME, 'Cairo', ov.s2, Y_NAME, t, 6 + T.frame % 3, .7);
+  designerAnim(ctx, T, P, s.designer, t);
   // the line being sung
   const L = s.lines || [];
   for (let i = 0; i < L.length; i++) {
