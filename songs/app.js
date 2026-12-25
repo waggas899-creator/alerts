@@ -263,13 +263,10 @@ $('dlBtn').addEventListener('click', async () => {
 });
 $('ttBtn').addEventListener('click', async () => {
   if (!outFile) return;
-  const cap = caption();
-  copyText(cap); $('ttHint').hidden = false;
-  try { await navigator.share({ files: [outFile], text: cap }); }
-  catch (e) {
-    if (e && e.name === 'AbortError') return;
-    try { await navigator.share({ files: [outFile] }); } catch (e2) { if (e2 && e2.name !== 'AbortError') $('doneMsg').textContent = 'ما قدرت أفتح القائمة. نزّل الفيديو وافتحه من تيك توك.'; }
-  }
+  copyText(caption()); $('ttHint').hidden = false;
+  // video only: with extra text attached, TikTok doesn't show up in the iPhone share list
+  try { await navigator.share({ files: [outFile] }); }
+  catch (e) { if (e && e.name !== 'AbortError') $('doneMsg').textContent = 'ما قدرت أفتح القائمة. اضغط «حفظ في الصور» وبعدين افتح تيك توك واختار الفيديو.'; }
 });
 $('capCopy').addEventListener('click', () => { copyText(caption()); $('capCopy').textContent = 'اتنسخ ✓'; setTimeout(() => $('capCopy').textContent = 'نسخ', 2000); });
 $('shareBtn').addEventListener('click', async () => { if (!outFile) return; try { await navigator.share({ files: [outFile] }); } catch (e) { if (e && e.name !== 'AbortError') { $('doneMsg').textContent = 'ما قدرت أفتح الحفظ. استخدم زر التنزيل.'; } } });
