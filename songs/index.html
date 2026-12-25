@@ -23,6 +23,9 @@ html{touch-action:manipulation}
 .vh{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 [hidden]{display:none!important}
+.lines li{grid-template-columns:auto 1fr;grid-template-areas:"tx tx" "tm ctl";row-gap:8px}
+.lines li .tx{grid-area:tx;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.6;font-size:21px}
+.lines li .tm{grid-area:tm}.lines li .ctl{grid-area:ctl;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -179,12 +182,12 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
   </div>
 </section>
 </main>
-<script src="lib/mp4box.min.js?v=12"></script>
-<script src="lib/mp4-muxer.js?v=12"></script>
-<script src="engine.js?v=12"></script>
-<script src="templates.js?v=12"></script>
-<script src="fastexport.js?v=12"></script>
-<script src="app.js?v=12"></script>
-<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٢</p>
+<script src="lib/mp4box.min.js?v=13"></script>
+<script src="lib/mp4-muxer.js?v=13"></script>
+<script src="engine.js?v=13"></script>
+<script src="templates.js?v=13"></script>
+<script src="fastexport.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٣</p>
 </body>
 </html>
