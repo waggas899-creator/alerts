@@ -540,9 +540,9 @@ function render(ctx, T, s, t) {
   const r = ctx.createRadialGradient(0, 0, 0, 0, 0, 620); r.addColorStop(0, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = r; ctx.fillRect(-700, -700, 1400, 1400); ctx.restore();
   // locked texts
-  const s1 = line(ctx, LOCK_TOP, 'Amiri', 68, 168, 640, P.top);
+  const s1 = line(ctx, LOCK_TOP, 'Mateen', 64, 168, 640, P.top);
   ornament(ctx, P, 178, 330);
-  sheen(ctx, LOCK_TOP, 'Amiri', s1, 168, t, 5 + T.cam % 4, .2);
+  sheen(ctx, LOCK_TOP, 'Mateen', s1, 168, t, 5 + T.cam % 4, .2);
   titleBlock(ctx, T, P, s, t);
   // lyric frame + the line being sung
   drawFrame(ctx, T, P, t);
