@@ -325,20 +325,21 @@ try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !/cl
   if (standalone || hidden) return;
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const inApp = /FBAN|FBAV|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Line\/|WhatsApp/i.test(ua);
-  const how = $('instHow'), open = $('instOpen'), here = location.host + location.pathname;
-  // links opened from WhatsApp etc. land in a mini-browser that can't add icons: offer a jump to the real browser first
-  if (ios) {
-    open.href = 'x-safari-https://' + here; open.textContent = '١. افتح في Safari'; open.hidden = false;
-    how.textContent = (inApp ? 'إنت فاتح الرابط من جوه تطبيق تاني. ' : '') + 'لو إنت في Safari أصلاً تخطّى الزر. في Safari اضغط زر المشاركة ⬆️ تحت، بعدين «إضافة إلى الشاشة الرئيسية»، بعدين «إضافة».';
-  } else if (/Android/i.test(ua)) {
-    open.href = 'intent://' + here + '#Intent;scheme=https;package=com.android.chrome;end'; open.textContent = 'افتح في Chrome'; open.hidden = false;
-    how.textContent = (inApp ? 'إنت فاتح الرابط من جوه تطبيق تاني. ' : '') + 'لو فتحته من واتساب اضغط «افتح في Chrome» أول. في Chrome اضغط ⋮ فوق، بعدين «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».';
-  } else how.textContent = 'من قائمة المتصفح اختار «تثبيت» أو «إضافة إلى الشاشة الرئيسية».';
+  const how = $('instHow'), here = location.host + location.pathname, android = /Android/i.test(ua);
   $('instBox').hidden = false;
-  let deferred = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('instBtn').hidden = false; open.hidden = true; how.textContent = 'اضغط الزر وبيتضاف طوالي.'; });
-  $('instBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); try { const r = await deferred.userChoice; if (r && r.outcome === 'accepted') $('instBox').hidden = true; } catch (e) { } deferred = null; $('instBtn').hidden = true; });
+  let deferred = null, triedChrome = false;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
   window.addEventListener('appinstalled', () => { $('instBox').hidden = true; });
+  $('instBtn').addEventListener('click', async () => {
+    if (deferred) { // Android Chrome: the phone's own "add" dialog
+      deferred.prompt();
+      try { const r = await deferred.userChoice; if (r && r.outcome === 'accepted') $('instBox').hidden = true; } catch (e) { }
+      deferred = null; return;
+    }
+    if (android && !triedChrome) { triedChrome = true; location.href = 'intent://' + here + '#Intent;scheme=https;package=com.android.chrome;end'; return; } // from WhatsApp: reopen in Chrome, where the button works
+    how.hidden = false;
+    how.textContent = android ? 'اضغط ⋮ فوق في Chrome واختار «إضافة إلى الشاشة الرئيسية».' : ios ? 'الآيفون ما بيسمح لأي موقع يضيف أيقونة من زر. اضغط زر المشاركة ⬆️ في Safari واختار «إضافة إلى الشاشة الرئيسية».' : 'من قائمة المتصفح اختار «تثبيت».';
+  });
   $('instX').addEventListener('click', () => { $('instBox').hidden = true; try { localStorage.setItem('instHidden', '1'); } catch (e) { } });
 })();
 }
