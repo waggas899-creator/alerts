@@ -239,13 +239,14 @@ $('exportBtn').addEventListener('click', async () => {
   // 2) fallback: record the canvas and the sound while the song plays once
   if (!window.MediaRecorder || !cv.captureStream || !recDest) { $('expMsg').textContent = 'المتصفح ده ما بيدعم التصدير. حدّث الجوال أو جرّب Chrome.'; $('exportBtn').disabled = false; return; }
   const type = pickType();
+  cv.width = q.w; cv.height = q.h;
   const stream = new MediaStream([...cv.captureStream(FPS).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
   const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: q.br, audioBitsPerSecond: 160e3 } : { videoBitsPerSecond: q.br });
   const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recording = rec; $('expMsg').textContent = 'الطريقة السريعة ما اشتغلت في جوالك' + (fastWhy ? ' (' + fastWhy + ')' : '') + '، فبيصدّر بالطريقة العادية مع تشغيل الأغنية… خلّي الشاشة مفتوحة';
   rec.onstop = () => {
     try { lock && lock.release(); } catch (e) { }
-    const cancelled = rec._cancel; recording = null; exportUI(false);
+    const cancelled = rec._cancel; recording = null; exportUI(false); cv.width = 720; cv.height = 1280;
     if (cancelled || !chunks.length) return;
     finishExport(new Blob(chunks, { type: (rec.mimeType || type || 'video/webm').split(';')[0] }));
   };
@@ -276,7 +277,13 @@ try { window.claude?.use?.('downloads').then(d => { DL = d; }, () => { }); } cat
 
 /* ---------- drawing loop ---------- */
 let demoT0 = performance.now();
+let lastDraw = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
+  // the preview doesn't need more than 30 pictures a second (saves battery); a paused preview only 4
+  const idle = S.step === 5 && media.paused && !recording;
+  if (now - lastDraw < (idle ? 250 : 32)) return;
+  lastDraw = now;
   const T = TPL[S.tpl];
   if (S.step === 2) E.render(ctx, T, demoState((now - demoT0) / 1000), (now - demoT0) / 1000);
   else if (S.step === 5 && !fastJob) {
@@ -291,7 +298,6 @@ function frame(now) {
     [...$('lines').children].forEach((li, i) => li.classList.toggle('now', i === cur));
   }
   if (recording) $('expProg').value = media.duration ? media.currentTime / media.duration : 0;
-  requestAnimationFrame(frame);
 }
 
 /* ---------- start: restore the draft ---------- */
@@ -319,13 +325,18 @@ try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !/cl
   if (standalone || hidden) return;
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const inApp = /FBAN|FBAV|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Line\/|WhatsApp/i.test(ua);
-  const how = $('instHow');
-  if (inApp) how.textContent = 'إنت فاتح الرابط من جوه تطبيق تاني. افتحه في ' + (ios ? 'Safari' : 'Chrome') + ' أول (من زر ⋯ اختار «فتح في المتصفح»)، وبعدين أضفه.';
-  else if (ios) how.textContent = 'اضغط زر المشاركة ⬆️ تحت في Safari، بعدين «إضافة إلى الشاشة الرئيسية»، بعدين «إضافة».';
-  else how.textContent = 'اضغط ⋮ فوق في Chrome، بعدين «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».';
+  const how = $('instHow'), open = $('instOpen'), here = location.host + location.pathname;
+  // links opened from WhatsApp etc. land in a mini-browser that can't add icons: offer a jump to the real browser first
+  if (ios) {
+    open.href = 'x-safari-https://' + here; open.textContent = '١. افتح في Safari'; open.hidden = false;
+    how.textContent = (inApp ? 'إنت فاتح الرابط من جوه تطبيق تاني. ' : '') + 'لو إنت في Safari أصلاً تخطّى الزر. في Safari اضغط زر المشاركة ⬆️ تحت، بعدين «إضافة إلى الشاشة الرئيسية»، بعدين «إضافة».';
+  } else if (/Android/i.test(ua)) {
+    open.href = 'intent://' + here + '#Intent;scheme=https;package=com.android.chrome;end'; open.textContent = 'افتح في Chrome'; open.hidden = false;
+    how.textContent = (inApp ? 'إنت فاتح الرابط من جوه تطبيق تاني. ' : '') + 'لو فتحته من واتساب اضغط «افتح في Chrome» أول. في Chrome اضغط ⋮ فوق، بعدين «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».';
+  } else how.textContent = 'من قائمة المتصفح اختار «تثبيت» أو «إضافة إلى الشاشة الرئيسية».';
   $('instBox').hidden = false;
   let deferred = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('instBtn').hidden = false; how.textContent = 'اضغط الزر وبيتضاف طوالي.'; });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('instBtn').hidden = false; open.hidden = true; how.textContent = 'اضغط الزر وبيتضاف طوالي.'; });
   $('instBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); try { const r = await deferred.userChoice; if (r && r.outcome === 'accepted') $('instBox').hidden = true; } catch (e) { } deferred = null; $('instBtn').hidden = true; });
   window.addEventListener('appinstalled', () => { $('instBox').hidden = true; });
   $('instX').addEventListener('click', () => { $('instBox').hidden = true; try { localStorage.setItem('instHidden', '1'); } catch (e) { } });

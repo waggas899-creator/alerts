@@ -36,7 +36,7 @@ html{touch-action:manipulation}
 .lines li .tm{grid-area:tm}.lines li .ctl{grid-area:ctl;justify-content:flex-end}
 .inst{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;margin-bottom:14px;border-color:var(--gold)}
 .inst img{border-radius:14px}.instTx{display:grid;gap:4px;font-size:15px;line-height:1.7}.instTx b{font-size:17px;color:var(--gold)}
-.inst #instBtn{grid-column:1/-1;min-height:52px;font-size:18px}.inst #instX{grid-row:1;grid-column:3}
+.inst #instBtn,.inst #instOpen{grid-column:1/-1;min-height:52px;font-size:18px;text-decoration:none}.inst #instX{grid-row:1;grid-column:3}
 </style>
 </head>
 <body>
@@ -117,6 +117,7 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
   <img src="icons/icon-192.png" alt="" width="56" height="56">
   <div class="instTx"><b>خلّي التطبيق أيقونة في جوالك</b><span id="instHow"></span></div>
   <button class="big" id="instBtn" hidden>أضف الأيقونة</button>
+  <a class="big" id="instOpen" hidden></a>
   <button class="ib" id="instX" aria-label="إخفاء">✕</button>
 </div>
 
@@ -177,7 +178,7 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
 <!-- 5: preview + export -->
 <section id="s5" hidden>
   <h2>٥. المعاينة والتصدير</h2>
-  <div class="stagewrap" id="hold5"><canvas id="stage" width="1080" height="1920" dir="rtl"></canvas></div>
+  <div class="stagewrap" id="hold5"><canvas id="stage" width="720" height="1280" dir="rtl"></canvas></div>
   <div class="row"><button class="big alt" id="pvPlay">تشغيل المعاينة</button></div>
   <div class="card">
     <label class="qopt"><input type="checkbox" id="hdQ"> جودة عالية 1080 (التصدير أبطأ والملف أكبر)</label>
@@ -200,12 +201,12 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
   </div>
 </section>
 </main>
-<script src="lib/mp4box.min.js?v=14"></script>
-<script src="lib/mp4-muxer.js?v=14"></script>
-<script src="engine.js?v=14"></script>
-<script src="templates.js?v=14"></script>
-<script src="fastexport.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٤</p>
+<script src="lib/mp4box.min.js?v=15"></script>
+<script src="lib/mp4-muxer.js?v=15"></script>
+<script src="engine.js?v=15"></script>
+<script src="templates.js?v=15"></script>
+<script src="fastexport.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٥</p>
 </body>
 </html>
