@@ -507,15 +507,15 @@ function titleBlock(ctx, T, P, s, t) {
   }
 }
 
-/* «تصميم: …» — the word is fixed, the name is the supervisor's. Persian calligraphy (IranNastaliq) in gold,
+/* «تصميم: …» — the word is fixed, the name is the supervisor's. Thuluth calligraphy in gold,
    written on stroke by stroke at the start, then a light sweeps across it and it glows softly. */
-const Y_DES = 1316; let DES_FONT = 'IranNastaliq';
+const Y_DES = 1330; let DES_FONT = 'Thuluth';
 let desCache = null;
 function desBitmaps(P, name, key) {
   if (desCache && desCache.key === key) return desCache;
   const text = 'تصميم: ' + name;
   const m = document.createElement('canvas').getContext('2d');
-  let fs = 66; m.font = `400 ${fs}px ${DES_FONT}`; let tw = m.measureText(text).width;
+  let fs = 56; m.font = `400 ${fs}px ${DES_FONT}`; let tw = m.measureText(text).width;
   if (tw > 760) { fs = Math.floor(fs * 760 / tw); m.font = `400 ${fs}px ${DES_FONT}`; tw = m.measureText(text).width; }
   const pad = 40, w = Math.ceil(tw + pad * 2), h = Math.ceil(fs * 2.9);
   const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.font = `400 ${fs}px ${DES_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; return [c, g]; };
