@@ -23,7 +23,7 @@ function save() { clearTimeout(saveT); saveT = setTimeout(() => DB.set('draft', 
 function fixEnds() {
   S.items.sort((a, b) => a.start - b.start);
   const dur = isFinite(media.duration) ? media.duration : Infinity;
-  S.items.forEach((it, i) => { const nx = S.items[i + 1]; it.end = Math.min(nx ? nx.start : dur, it.start + 10); });
+  S.items.forEach((it, i) => { const nx = S.items[i + 1]; it.end = nx ? nx.start : (isFinite(dur) ? Math.max(dur, it.start + 1) : it.start + 600); });
 }
 const scriptLines = () => S.items.map(it => ({ text: it.text, start: it.start, end: it.end }));
 function demoState(t) {
@@ -48,7 +48,7 @@ function go(n) {
   for (let i = 1; i <= 5; i++) $('s' + i).hidden = i !== n;
   stepBtns.forEach((b, i) => { b.toggleAttribute('aria-current', i + 1 === n); if (i + 1 === n) b.setAttribute('aria-current', 'step'); b.classList.toggle('done', i + 1 < n); });
   if (n === 2) { $('hold2').appendChild(cv); markTpl(); }
-  if (n === 5) $('hold5').appendChild(cv);
+  if (n === 5) { $('hold5').appendChild(cv); media.pause(); media.currentTime = 0; $('doneBox').hidden = true; }
   if (n === 4) renderLines();
   scrollTo({ top: 0 });
 }
@@ -101,6 +101,7 @@ function openEditor(state) {
   $('edLabel').textContent = state.i != null ? 'عدّل كلام السطر' : 'كلام السطر الجديد (عند ' + fmt(state.t) + ')';
   $('edText').value = state.i != null ? S.items[state.i].text : '';
   $('edText').focus();
+  setTimeout(() => $('editor').scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
 }
 function closeEditor(resume) {
   if (!edit && $('editor').hidden) return;

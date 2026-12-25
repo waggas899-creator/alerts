@@ -58,8 +58,7 @@ function splitGlyphs(ctx, text, font) {
     prefix += c;
   });
   const res = { glyphs: out, total, n: idx };
-  if (glyphCache.size > 400) glyphCache.clear();
-  glyphCache.set(key, res);
+  if (fontReady(font)) { if (glyphCache.size > 400) glyphCache.clear(); glyphCache.set(key, res); }
   return res;
 }
 
@@ -311,43 +310,93 @@ const EXIT = [
   (q) => ({ sc: 1 + q * .35, alpha: 1 - q, glow: q }),                                                                     // fade into light
   (q, k) => ({ sy: Math.max(.01, 1 - easeIn(q)), alpha: 1 - q * .6 }),                                                      // fold flat
 ];
+/* idle motion moves the whole line together, so joined Arabic letters never come apart */
 const IDLE = [
-  (k, t) => ({ dy: Math.sin(t * 3.2 + k * .55) * 6 }),
-  (k, t) => ({ sc: 1 + .03 * Math.sin(t * 2.4 + k * .4) }),
-  (k, t) => ({ rot: .035 * Math.sin(t * 2 + k * .7) }),
+  t => ({ dy: Math.sin(t * 2.2) * 5 }),
+  t => ({ sc: 1 + .02 * Math.sin(t * 2.0) }),
+  t => ({ rot: .012 * Math.sin(t * 1.6) }),
   () => ({}),
-  (k, t) => ({ dy: Math.sin(t * 1.7 + k) * 3, dx: Math.cos(t * 1.3 + k) * 2 }),
+  t => ({ dx: Math.sin(t * 1.1) * 6, dy: Math.cos(t * 1.4) * 3 }),
 ];
 const LYR = { family: 'Ruqaa', size: 92 };
 
+/* the whole line is shaped once by the browser into a bitmap; letters are slices of it,
+   so the joins are always correct and the slices fit back together exactly */
+const lineCache = new Map();
+function fontReady(font) { try { return !document.fonts || document.fonts.check(font); } catch (e) { return true; } }
+/* a long line (a whole verse) is split into two balanced rows instead of shrinking to a tiny size */
+function layoutLyric(ctx, text, fam, maxW) {
+  const words = text.split(/\s+/).filter(Boolean);
+  ctx.font = `700 ${LYR.size}px ${fam}`;
+  const w1 = ctx.measureText(text).width;
+  if (w1 <= maxW || words.length < 2) return { rows: [text], size: w1 > maxW ? Math.floor(LYR.size * maxW / w1) : LYR.size };
+  let best = null;
+  for (let i = 1; i < words.length; i++) {
+    const r1 = words.slice(0, i).join(' '), r2 = words.slice(i).join(' ');
+    const m = Math.max(ctx.measureText(r1).width, ctx.measureText(r2).width);
+    if (!best || m < best.m) best = { rows: [r1, r2], m };
+  }
+  const size = Math.min(78, Math.floor(LYR.size * maxW / best.m));
+  return { rows: best.rows, size };
+}
+function lineBitmap(ctx, rows, font, size, fillStops, key) {
+  const ck = key + '|' + font + '|' + rows.join('\n');
+  if (lineCache.has(ck)) return lineCache.get(ck);
+  const lh = Math.round(size * 1.25), pad = Math.ceil(size * .6);
+  const parts = rows.map(r => ({ r, ...splitGlyphs(ctx, r, font) }));
+  const maxT = Math.max(...parts.map(p => p.total));
+  const w = Math.ceil(maxT) + pad * 2, h = Math.ceil(lh * (rows.length - 1) + size * 2.2);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.font = font; g.textAlign = 'right'; g.textBaseline = 'middle'; g.direction = 'rtl';
+  g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 12; g.shadowOffsetY = 3;
+  const slices = []; let kBase = 0;
+  parts.forEach((pt, ri) => {
+    const cy = Math.round(size * 1.1 + ri * lh), right = Math.round(w / 2 + pt.total / 2);
+    const top = ri === 0 ? 0 : Math.round(cy - lh / 2), bot = ri === parts.length - 1 ? h : Math.round(cy + lh / 2);
+    g.fillStyle = grad(g, fillStops, cy - size * .6, cy + size * .6);
+    g.fillText(pt.r, right, cy);
+    // slice edges from the measured letter positions, kept in order and on whole pixels
+    const edges = pt.glyphs.map(gl => right - gl.off); edges.push(right - pt.total);
+    for (let i = 1; i < edges.length; i++) edges[i] = Math.min(edges[i], edges[i - 1]);
+    const ints = edges.map(Math.round); ints[0] = w; ints[ints.length - 1] = 0;
+    pt.glyphs.forEach((gl, i) => { const x0 = ints[i + 1], x1 = ints[i]; if (!gl.space && x1 > x0) slices.push({ k: kBase + gl.k, x0, w: x1 - x0, y0: top, h: bot - top }); });
+    kBase += pt.n;
+  });
+  const res = { c, w, h, n: kBase, slices };
+  if (fontReady(font)) { if (lineCache.size > 60) lineCache.clear(); lineCache.set(ck, res); }
+  return res;
+}
+
 function drawLyric(ctx, T, P, text, a, b, t) {
-  const fam = LYR.family, size = fitFont(ctx, text, fam, LYR.size, FR.w - 130);
+  const fam = LYR.family, lay = layoutLyric(ctx, text, fam, FR.w - 130), size = lay.size;
   const font = `700 ${size}px ${fam}`, y = FR.y + FR.h / 2 + 6;
-  const { glyphs, total, n } = splitGlyphs(ctx, text, font);
-  const right = W / 2 + total / 2, fill = grad(ctx, P.lyric, y - size * .6, y + size * .6);
-  const enter = ENTER[T.enter], exit = EXIT[T.exit], idle = IDLE[T.idle];
-  const stag = Math.min(.07, 1.1 / Math.max(1, n)), inDur = .7, outDur = .6;
+  const L = lineBitmap(ctx, lay.rows, font, size, P.lyric, T.id);
+  const n = Math.max(1, L.n), left = Math.round(W / 2 - L.w / 2), top = Math.round(y - L.h / 2);
+  const enter = ENTER[T.enter], exit = EXIT[T.exit], idle = IDLE[T.idle](t);
+  const stag = Math.min(.05, .9 / n), inDur = .7, outDur = .45, outStag = .25;
+  const inDone = a >= (n - 1) * stag + inDur, outStart = b <= outDur + (n - 1) * stag * outStag;
   ctx.save(); rr(ctx, FR.x + 18, FR.y + 18, FR.w - 36, FR.h - 36, FR.r - 14); ctx.clip(); // letters never leave the frame
-  ctx.font = font; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
-  for (const g of glyphs) {
-    if (g.space) continue;
-    const k = g.k, order = T.order ? n - 1 - k : k;
-    const p = clamp((a - order * stag) / inDur), q = clamp((outDur - b + (n - 1 - order) * stag * .4) / outDur);
+  // whole-line idle motion
+  ctx.translate(W / 2 + (idle.dx || 0), y + (idle.dy || 0)); ctx.rotate(idle.rot || 0); const isc = idle.sc ?? 1; ctx.scale(isc, isc); ctx.translate(-W / 2, -y);
+  if (inDone && !outStart) { ctx.drawImage(L.c, left, top); ctx.restore(); return; }
+  for (const sl of L.slices) {
+    const k = sl.k, order = T.order ? n - 1 - k : k;
+    const p = clamp((a - order * stag) / inDur), q = clamp((outDur - b + (n - 1 - order) * stag * outStag) / outDur);
     if (p <= 0) continue;
-    const s1 = enter(p, k, n), s2 = q > 0 ? exit(q, k, n) : {}, s3 = p >= 1 && q <= 0 ? idle(k, t) : {};
+    const s1 = enter(p, k, n), s2 = q > 0 ? exit(q, k, n) : {};
     const alpha = clamp((s1.alpha ?? 1) * (s2.alpha ?? 1));
     if (alpha <= .01) continue;
-    const dx = (s1.dx || 0) + (s2.dx || 0) + (s3.dx || 0), dy = (s1.dy || 0) + (s2.dy || 0) + (s3.dy || 0);
-    const rot = (s1.rot || 0) + (s2.rot || 0) + (s3.rot || 0), sc = (s1.sc ?? 1) * (s2.sc ?? 1) * (s3.sc ?? 1);
+    const dx = (s1.dx || 0) + (s2.dx || 0), dy = (s1.dy || 0) + (s2.dy || 0);
+    const rot = (s1.rot || 0) + (s2.rot || 0), sc = (s1.sc ?? 1) * (s2.sc ?? 1);
     const sx = sc * (s1.sx ?? 1), sy = sc * (s1.sy ?? 1) * (s2.sy ?? 1), glow = Math.max(s1.glow || 0, s2.glow || 0), mist = s1.mist || 0, trail = Math.max(s1.trail || 0, s2.trail || 0);
-    const cx = right - g.off - g.gw / 2;
-    ctx.save(); ctx.translate(cx + dx, y + dy); ctx.rotate(rot); ctx.scale(sx, sy);
+    const cx = left + sl.x0 + sl.w / 2, cy = top + sl.y0 + sl.h / 2;
+    ctx.save(); ctx.translate(cx + dx, cy + dy); ctx.rotate(rot); ctx.scale(sx, sy);
     if (trail > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let j = 0; j < 4; j++) { ctx.globalAlpha = alpha * .3 * trail; ctx.drawImage(spr('rgba(255,255,255,1)'), -6 + (hash(k * 9 + j) - .5) * 60, -6 + (hash(k * 5 + j) - .5) * 60, 12, 12); } ctx.restore(); }
-    ctx.fillStyle = fill;
-    if (mist > 0) { for (let j = 0; j < 3; j++) { ctx.globalAlpha = alpha * .25; ctx.fillText(g.str, g.gw / 2 + (j - 1) * 10 * mist, -j * 8 * mist); } }
+    if (mist > 0) { for (let j = 0; j < 3; j++) { ctx.globalAlpha = alpha * .25; ctx.drawImage(L.c, sl.x0, sl.y0, sl.w, sl.h, -sl.w / 2 + (j - 1) * 10 * mist, -sl.h / 2 - j * 8 * mist, sl.w, sl.h); } }
     ctx.globalAlpha = alpha;
-    ctx.shadowColor = glow ? P.glow : 'rgba(0,0,0,.7)'; ctx.shadowBlur = glow ? 10 + 40 * glow : 12;
-    ctx.fillText(g.str, g.gw / 2, 0);
+    if (glow) { ctx.shadowColor = P.glow; ctx.shadowBlur = 10 + 40 * glow; }
+    ctx.drawImage(L.c, sl.x0, sl.y0, sl.w, sl.h, -sl.w / 2, -sl.h / 2, sl.w, sl.h);
     ctx.restore();
   }
   ctx.restore();
@@ -429,7 +478,7 @@ function render(ctx, T, s, t) {
   const L = s.lines || [];
   for (let i = 0; i < L.length; i++) {
     const ln = L[i], next = L[i + 1];
-    const end = Math.min(next ? next.start : Infinity, ln.end + 1.2);
+    const end = Math.min(next ? next.start : Infinity, ln.end);
     if (t >= ln.start && t < end && ln.text) { drawLyric(ctx, T, P, ln.text, t - ln.start, end - t, t); break; }
   }
 }
