@@ -5,6 +5,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>قوالب الأغاني للمشرفين</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="theme-color" content="#140b05">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="قوالب وقاص">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="claude:search" content="تطبيق ويب عربي يصنع فيه المشرفون فيديو أغنية رومانسية عمودي لتيكتوك من 50 قالباً بخلفيات متحركة. يرفع المشرف فيديو الأغنية ويختار القالب ويكتب الكلمات ويزامنها مع الغناء ثم يصدّر الفيديو. خطوات كبيرة بألوان ذهبية داكنة.">
 <link rel="preload" href="fonts/aref-ruqaa-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -26,6 +34,9 @@ html{touch-action:manipulation}
 .lines li{grid-template-columns:auto 1fr;grid-template-areas:"tx tx" "tm ctl";row-gap:8px}
 .lines li .tx{grid-area:tx;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.6;font-size:21px}
 .lines li .tm{grid-area:tm}.lines li .ctl{grid-area:ctl;justify-content:flex-end}
+.inst{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;margin-bottom:14px;border-color:var(--gold)}
+.inst img{border-radius:14px}.instTx{display:grid;gap:4px;font-size:15px;line-height:1.7}.instTx b{font-size:17px;color:var(--gold)}
+.inst #instBtn{grid-column:1/-1;min-height:52px;font-size:18px}.inst #instX{grid-row:1;grid-column:3}
 </style>
 </head>
 <body>
@@ -102,6 +113,13 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
 <main>
 <!-- 1: song video -->
 <section id="s1">
+<div class="card inst" id="instBox" hidden>
+  <img src="icons/icon-192.png" alt="" width="56" height="56">
+  <div class="instTx"><b>خلّي التطبيق أيقونة في جوالك</b><span id="instHow"></span></div>
+  <button class="big" id="instBtn" hidden>أضف الأيقونة</button>
+  <button class="ib" id="instX" aria-label="إخفاء">✕</button>
+</div>
+
   <h2>١. ارفع فيديو الأغنية</h2>
   <label class="drop" for="file">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0-5 5m5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
@@ -182,12 +200,12 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
   </div>
 </section>
 </main>
-<script src="lib/mp4box.min.js?v=13"></script>
-<script src="lib/mp4-muxer.js?v=13"></script>
-<script src="engine.js?v=13"></script>
-<script src="templates.js?v=13"></script>
-<script src="fastexport.js?v=13"></script>
-<script src="app.js?v=13"></script>
-<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٣</p>
+<script src="lib/mp4box.min.js?v=14"></script>
+<script src="lib/mp4-muxer.js?v=14"></script>
+<script src="engine.js?v=14"></script>
+<script src="templates.js?v=14"></script>
+<script src="fastexport.js?v=14"></script>
+<script src="app.js?v=14"></script>
+<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٤</p>
 </body>
 </html>

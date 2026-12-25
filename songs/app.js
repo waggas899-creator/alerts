@@ -310,4 +310,24 @@ function frame(now) {
   requestAnimationFrame(frame);
 })();
 window.__S = S; window.__go = go;
+
+/* ---------- home-screen icon ---------- */
+try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claudeusercontent|claude\.ai/.test(location.host)) navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { }
+(function () {
+  const ua = navigator.userAgent, standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  let hidden = false; try { hidden = localStorage.getItem('instHidden') === '1'; } catch (e) { }
+  if (standalone || hidden) return;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inApp = /FBAN|FBAV|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Line\/|WhatsApp/i.test(ua);
+  const how = $('instHow');
+  if (inApp) how.textContent = 'إنت فاتح الرابط من جوه تطبيق تاني. افتحه في ' + (ios ? 'Safari' : 'Chrome') + ' أول (من زر ⋯ اختار «فتح في المتصفح»)، وبعدين أضفه.';
+  else if (ios) how.textContent = 'اضغط زر المشاركة ⬆️ تحت في Safari، بعدين «إضافة إلى الشاشة الرئيسية»، بعدين «إضافة».';
+  else how.textContent = 'اضغط ⋮ فوق في Chrome، بعدين «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».';
+  $('instBox').hidden = false;
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('instBtn').hidden = false; how.textContent = 'اضغط الزر وبيتضاف طوالي.'; });
+  $('instBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); try { const r = await deferred.userChoice; if (r && r.outcome === 'accepted') $('instBox').hidden = true; } catch (e) { } deferred = null; $('instBtn').hidden = true; });
+  window.addEventListener('appinstalled', () => { $('instBox').hidden = true; });
+  $('instX').addEventListener('click', () => { $('instBox').hidden = true; try { localStorage.setItem('instHidden', '1'); } catch (e) { } });
+})();
 }
