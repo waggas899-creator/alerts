@@ -59,8 +59,9 @@ function setMedia(blob, name) {
   mediaBlob = blob; if (mediaURL) URL.revokeObjectURL(mediaURL);
   mediaURL = URL.createObjectURL(blob); media.src = mediaURL; media.load();
   S.hasMedia = true; S.fileName = name || S.fileName;
-  media.onerror = () => { if (!media.src || media.src !== mediaURL || !media.error) return; S.hasMedia = false; $('next1').disabled = true; $('fileInfo').hidden = false; $('fileInfo').textContent = 'الملف ده ما اشتغل في جوالك. جرّب فيديو تاني (MP4 أو MOV).'; if (S.step > 1) go(1); };
-  media.onloadedmetadata = () => { $('fileInfo').hidden = false; $('fileInfo').innerHTML = ''; const p = document.createElement('p'); p.className = 'okline'; p.textContent = '✓ ' + S.fileName; const d = document.createElement('p'); d.className = 'muted'; d.textContent = 'المدة: ' + fmt(media.duration); $('fileInfo').append(p, d); };
+  media.onerror = () => { if (!media.src || media.src !== mediaURL || !media.error) return; S.hasMedia = false; $('next1').disabled = true; $('fileInfo').hidden = false; $('fiPlayer').hidden = true; $('fiState').className = 'err'; $('fiState').textContent = 'الملف ده ما اشتغل في جوالك. جرّب فيديو تاني (MP4 أو MOV).'; if (S.step > 1) go(1); };
+  $('fileInfo').hidden = false; $('fiName').textContent = '✓ ' + (S.fileName || 'الأغنية'); $('fiState').className = 'muted'; $('fiState').textContent = 'بيجهّز الأغنية…'; $('fiPlayer').hidden = true;
+  media.onloadedmetadata = () => { $('fiState').textContent = 'المدة: ' + fmtS(media.duration); $('fiPlayer').hidden = false; $('fiSeek').max = isFinite(media.duration) ? media.duration : 1; $('fiDur').textContent = fmtS(media.duration); };
   $('next1').disabled = false;
 }
 $('file').addEventListener('change', e => {
@@ -68,10 +69,14 @@ $('file').addEventListener('change', e => {
   // the same song picked again keeps its lines; a different song starts clean
   if (!(f.name === S.fileName && f.size === S.fileSize)) S.items = [];
   S.fileSize = f.size; outBlob = null; outFile = null;
-  setMedia(f, f.name); DB.set('media', f); save();
+  setMedia(f, f.name); save();
+  // keep a copy for next time only after the song is ready to play, so saving doesn't slow the first load
+  media.addEventListener('canplay', () => setTimeout(() => DB.set('media', f), 500), { once: true });
   e.target.value = '';
 });
 $('next1').addEventListener('click', () => go(2));
+$('fiPlay').addEventListener('click', () => { if (media.paused) { if (media.ended) media.currentTime = 0; playMedia(); } else media.pause(); });
+$('fiSeek').addEventListener('input', e => { media.currentTime = +e.target.value; });
 $('newProj').addEventListener('click', async () => {
   if (!$('newProj').dataset.sure) { $('newProj').dataset.sure = 1; $('newProj').textContent = 'متأكد؟ اضغط تاني لمسح المشروع'; setTimeout(() => { delete $('newProj').dataset.sure; $('newProj').textContent = 'مشروع جديد'; }, 4000); return; }
   await DB.del('draft'); await DB.del('media'); location.reload();
@@ -145,8 +150,8 @@ $('lines').addEventListener('click', e => {
 $('playPause').addEventListener('click', () => { if (media.paused) { if (media.ended) media.currentTime = 0; playMedia(); } else media.pause(); });
 $('back5').addEventListener('click', () => { media.currentTime = Math.max(0, media.currentTime - 5); });
 $('seek').addEventListener('input', e => { media.currentTime = +e.target.value; });
-media.addEventListener('play', () => { $('playPause').textContent = 'إيقاف'; $('pvPlay').textContent = 'إيقاف المعاينة'; });
-media.addEventListener('pause', () => { $('playPause').textContent = 'تشغيل الأغنية'; $('pvPlay').textContent = 'تشغيل المعاينة'; });
+media.addEventListener('play', () => { $('fiPlay').textContent = '⏸ إيقاف'; $('playPause').textContent = 'إيقاف'; $('pvPlay').textContent = 'إيقاف المعاينة'; });
+media.addEventListener('pause', () => { $('fiPlay').textContent = '▶ اسمع الأغنية'; $('playPause').textContent = 'تشغيل الأغنية'; $('pvPlay').textContent = 'تشغيل المعاينة'; });
 media.addEventListener('durationchange', () => { $('seek').max = isFinite(media.duration) ? media.duration : 1; $('tDur').textContent = fmtS(media.duration); if (S.items.length) fixEnds(); });
 $('next4').addEventListener('click', () => go(5));
 
@@ -290,6 +295,7 @@ function frame(now) {
     const t = media.currentTime || 0, st = { name: S.name, artist: S.artist, lines: scriptLines() };
     E.render(ctx, T, st, recording || !media.paused ? t : t);
   }
+  if (S.step === 1 && !$('fiPlayer').hidden) { $('fiNow').textContent = fmtS(media.currentTime); if (document.activeElement !== $('fiSeek')) $('fiSeek').value = media.currentTime; }
   if (S.step === 4) {
     const t = media.currentTime, L = scriptLines(); let cur = -1;
     L.forEach((l, i) => { if (t >= l.start && t < l.end + .6) cur = i; });

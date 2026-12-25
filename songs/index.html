@@ -125,7 +125,14 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
     <span class="muted">صوت الأغنية هو اللي بيدخل في الفيديو النهائي</span>
   </label>
   <input id="file" type="file" accept="video/*,audio/*" hidden>
-  <div class="card" id="fileInfo" hidden></div>
+  <div class="card" id="fileInfo" hidden>
+    <p class="okline" id="fiName" style="margin:0 0 4px;word-break:break-all"></p>
+    <p class="muted" id="fiState" style="margin:0"></p>
+    <div id="fiPlayer" hidden>
+      <div class="clock"><span id="fiNow">0:00</span><input type="range" id="fiSeek" min="0" max="1" step="0.1" value="0" aria-label="مكان الأغنية"><span id="fiDur">0:00</span></div>
+      <button class="big alt" id="fiPlay" style="margin-top:8px">▶ اسمع الأغنية</button>
+    </div>
+  </div>
   <video id="media" class="vh" playsinline webkit-playsinline preload="auto"></video>
   <div class="row"><button class="big" id="next1" disabled>التالي: اختر القالب</button></div>
   <div class="row"><button class="big alt" id="newProj">مشروع جديد</button></div>
@@ -198,12 +205,12 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
   </div>
 </section>
 </main>
-<script src="lib/mp4box.min.js?v=17"></script>
-<script src="lib/mp4-muxer.js?v=17"></script>
-<script src="engine.js?v=17"></script>
-<script src="templates.js?v=17"></script>
-<script src="fastexport.js?v=17"></script>
-<script src="app.js?v=17"></script>
-<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٧</p>
+<script src="lib/mp4box.min.js?v=18"></script>
+<script src="lib/mp4-muxer.js?v=18"></script>
+<script src="engine.js?v=18"></script>
+<script src="templates.js?v=18"></script>
+<script src="fastexport.js?v=18"></script>
+<script src="app.js?v=18"></script>
+<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٨</p>
 </body>
 </html>
