@@ -84,20 +84,26 @@
 
   async function pickVideoConfig(w, h, fps, bitrate) {
     if (!window.VideoEncoder) return null;
-    const base = { width: w, height: h, framerate: fps, bitrate, bitrateMode: 'variable', avc: { format: 'avc' }, latencyMode: 'quality' };
-    for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640032', 'avc1.42e032'])
-      for (const hw of ['prefer-hardware', 'no-preference']) {
-        const c = { ...base, codec, hardwareAcceleration: hw };
-        try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) return r.config || c; } catch (e) { }
-      }
+    const full = { width: w, height: h, framerate: fps, bitrate, bitrateMode: 'variable', avc: { format: 'avc' }, latencyMode: 'quality' };
+    const lean = { width: w, height: h, framerate: fps, bitrate, avc: { format: 'avc' } };
+    const bare = { width: w, height: h, bitrate };
+    const codecs = h > 1300 ? ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640032', 'avc1.42e032'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42e01f', 'avc1.640028', 'avc1.42e028'];
+    for (const base of [full, lean, bare])
+      for (const codec of codecs)
+        for (const hw of ['prefer-hardware', undefined]) {
+          const c = { ...base, codec }; if (hw) c.hardwareAcceleration = hw;
+          try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) return { ...c, ...(r.config || {}) }; } catch (e) { }
+        }
     return null;
   }
 
   /* opts: {canvas, draw(t), duration, blob, fps, bitrate, onProgress(p, eta), isCancelled()} */
   async function run(opts) {
-    const { canvas, draw, duration, blob, fps = 30, bitrate = 2.5e6, onProgress, isCancelled } = opts;
+    const { draw, duration, blob, fps = 30, bitrate = 2.5e6, onProgress, isCancelled, width, height, preview } = opts;
     if (!window.VideoEncoder || !window.VideoFrame || !window.Mp4Muxer) throw new Error('no webcodecs');
-    const W = canvas.width, H = canvas.height;
+    const W = width, H = height;
+    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+    const cx = canvas.getContext('2d');
     const cfg = await pickVideoConfig(W, H, fps, bitrate);
     if (!cfg) throw new Error('no h264 encoder');
     const audio = await demuxAudio(blob);
@@ -117,7 +123,7 @@
       if (isCancelled && isCancelled()) { try { enc.close(); } catch (e) { } return null; }
       if (encErr) throw encErr;
       const t = i / fps;
-      draw(t);
+      draw(cx, t);
       const frame = new VideoFrame(canvas, { timestamp: Math.round(i * us), duration: Math.round(us) });
       enc.encode(frame, { keyFrame: i % gop === 0 });
       frame.close();
@@ -125,6 +131,7 @@
       while (ai < audio.samples.length && audio.samples[ai].ts <= (i + 1) * us) { const s = audio.samples[ai++]; muxer.addAudioChunkRaw(s.data, 'key', s.ts, s.dur, ai === 1 ? aMeta : undefined); }
       while (enc.encodeQueueSize > 6) await new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; enc.addEventListener ? enc.addEventListener('dequeue', f, { once: true }) : 0; setTimeout(f, 30); });
       if (i % 25 === 0) {
+        if (preview) try { preview(canvas); } catch (e) { }
         const p = i / total, el = (performance.now() - t0) / 1000;
         onProgress && onProgress(p, p > .02 ? el / p - el : NaN);
         await new Promise(r => setTimeout(r, 0));

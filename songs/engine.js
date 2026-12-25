@@ -542,9 +542,9 @@ function overlay(T, P, s) {
 
 /* ---------- one full frame ----------
    s = { name, artist, lines: [{text, start, end}], tplIndex }, t = song time in seconds */
-function render(ctx, T, s, t) {
-  const P = T.P || (T.P = palette(T));
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+function render(ctx, T, s, t, scale) {
+  const P = T.P || (T.P = palette(T)), k = scale || ctx.canvas.width / W;
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   const rec = imgs[T.id];
   if (rec && rec.ok) {

@@ -169,7 +169,8 @@ function pickType() {
   return list.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 }
 let outBlob = null, outName = '';
-const FPS = 25, VBR = 1.8e6;
+const FPS = 24;
+const QUAL = { fast: { w: 720, h: 1280, br: 1.4e6 }, hd: { w: 1080, h: 1920, br: 1.8e6 } };
 let fastJob = null, fastWhy = ''; // {cancel:false} while the fast export runs
 function exportUI(on) {
   $('expBox').hidden = !on; $('exportBtn').disabled = on; if (on) { $('doneBox').hidden = true; $('expProg').value = 0; }
@@ -195,15 +196,16 @@ $('exportBtn').addEventListener('click', async () => {
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch (e) { }
   await E.loadImage(T); await document.fonts.ready;
   media.pause();
-  const dur = media.duration;
+  const dur = media.duration, q = $('hdQ').checked ? QUAL.hd : QUAL.fast;
   // 1) fast path: draw frames as fast as possible and encode with the phone's video encoder
   if (window.FastExport && isFinite(dur) && dur > 0) {
     const job = fastJob = { cancel: false };
     try {
       const st = { name: S.name, artist: S.artist, lines: scriptLines() };
       const blob = await FastExport.run({
-        canvas: cv, duration: dur, blob: mediaBlob, fps: FPS, bitrate: VBR,
-        draw: t => E.render(ctx, T, st, t),
+        duration: dur, blob: mediaBlob, fps: FPS, bitrate: q.br, width: q.w, height: q.h,
+        draw: (c2, t) => E.render(c2, T, st, t),
+        preview: c2 => { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c2, 0, 0, cv.width, cv.height); },
         isCancelled: () => job.cancel,
         onProgress: (p, eta) => { $('expProg').value = p; $('expMsg').textContent = `تصدير سريع: ${AR(Math.round(p * 100))}٪ ${fmtEta(eta)}`; },
       });
@@ -223,7 +225,7 @@ $('exportBtn').addEventListener('click', async () => {
   if (!window.MediaRecorder || !cv.captureStream || !recDest) { $('expMsg').textContent = 'المتصفح ده ما بيدعم التصدير. حدّث الجوال أو جرّب Chrome.'; $('exportBtn').disabled = false; return; }
   const type = pickType();
   const stream = new MediaStream([...cv.captureStream(FPS).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
-  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: VBR, audioBitsPerSecond: 160e3 } : { videoBitsPerSecond: VBR });
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: q.br, audioBitsPerSecond: 160e3 } : { videoBitsPerSecond: q.br });
   const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recording = rec; $('expMsg').textContent = 'الطريقة السريعة ما اشتغلت في جوالك' + (fastWhy ? ' (' + fastWhy + ')' : '') + '، فبيصدّر بالطريقة العادية مع تشغيل الأغنية… خلّي الشاشة مفتوحة';
   rec.onstop = () => {
