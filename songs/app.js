@@ -29,7 +29,7 @@ const scriptLines = () => S.items.map(it => ({ text: it.text, start: it.start, e
 function demoState(t) {
   const L = S.items.length ? S.items.map(i => i.text) : DEMO.lines, d = 4.2, cyc = (t % (d * L.length));
   const lines = L.map((text, i) => ({ text, start: i * d + (t - cyc), end: i * d + (t - cyc) + d - 1.2 }));
-  return { name: S.name || DEMO.name, artist: S.artist || DEMO.artist, designer: S.designer, lines };
+  return { name: S.name || DEMO.name, artist: S.artist || DEMO.artist, designer: (S.designer || '').trim() || 'اسم المصمم', lines };
 }
 
 /* ---------- steps ---------- */
@@ -328,7 +328,7 @@ window.__S = S; window.__go = go;
 /* ---------- updates reach everyone by themselves ----------
    The page checks the published version number; when a newer one is up it reloads itself
    (the project is saved in the phone, so nothing is lost). Never in the middle of an export or while typing a line. */
-const APP_V = 23;
+const APP_V = 24;
 let updWaiting = false;
 async function checkUpdate() {
   try {
