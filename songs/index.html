@@ -34,6 +34,8 @@ html{touch-action:manipulation}
 .lines li{grid-template-columns:auto 1fr;grid-template-areas:"tx tx" "tm ctl";row-gap:8px}
 .lines li .tx{grid-area:tx;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.6;font-size:21px}
 .lines li .tm{grid-area:tm}.lines li .ctl{grid-area:ctl;justify-content:flex-end}
+.instTop{min-height:48px;font-size:17px;margin:10px auto 0;max-width:420px;gap:10px}.instTop img{border-radius:8px}
+#instHow{margin:8px 0 0;text-align:center}
 .inst{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;margin-bottom:14px;border-color:var(--gold)}
 .inst img{border-radius:14px}.instTx{display:grid;gap:4px;font-size:15px;line-height:1.7}.instTx b{font-size:17px;color:var(--gold)}
 .inst #instBtn{min-height:52px;font-size:18px}.inst #instHow{grid-column:1/-1;margin:0}
@@ -101,7 +103,9 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
 .hint{font-size:14px;color:var(--mute);margin-top:6px}
 </style>
 
-<header><h1>قوالب الأغاني للمشرفين</h1></header>
+<header><h1>قوالب الأغاني للمشرفين</h1>
+<button class="big instTop" id="instBtn" hidden><img src="icons/icon-192.png" alt="" width="30" height="30">أضف الأيقونة للشاشة</button>
+<p class="hint" id="instHow" hidden></p></header>
 <nav class="steps" id="steps" aria-label="الخطوات">
   <button type="button" data-s="1"><b>١</b>الأغنية</button>
   <button type="button" data-s="2"><b>٢</b>القالب</button>
@@ -113,12 +117,6 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
 <main>
 <!-- 1: song video -->
 <section id="s1">
-<div class="card inst" id="instBox" hidden>
-  <img src="icons/icon-192.png" alt="" width="48" height="48">
-  <button class="big" id="instBtn">أضف الأيقونة للشاشة</button>
-  <button class="ib" id="instX" aria-label="إخفاء">✕</button>
-  <p class="hint" id="instHow" hidden></p>
-</div>
 
   <h2>١. ارفع فيديو الأغنية</h2>
   <label class="drop" for="file">
@@ -200,12 +198,12 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
   </div>
 </section>
 </main>
-<script src="lib/mp4box.min.js?v=16"></script>
-<script src="lib/mp4-muxer.js?v=16"></script>
-<script src="engine.js?v=16"></script>
-<script src="templates.js?v=16"></script>
-<script src="fastexport.js?v=16"></script>
-<script src="app.js?v=16"></script>
-<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٦</p>
+<script src="lib/mp4box.min.js?v=17"></script>
+<script src="lib/mp4-muxer.js?v=17"></script>
+<script src="engine.js?v=17"></script>
+<script src="templates.js?v=17"></script>
+<script src="fastexport.js?v=17"></script>
+<script src="app.js?v=17"></script>
+<p style="text-align:center;color:#6d5a43;font-size:12px;margin:24px 0 8px">نسخة ١٧</p>
 </body>
 </html>

@@ -321,25 +321,23 @@ window.__S = S; window.__go = go;
 try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claudeusercontent|claude\.ai/.test(location.host)) navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { }
 (function () {
   const ua = navigator.userAgent, standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
-  let hidden = false; try { hidden = localStorage.getItem('instHidden') === '1'; } catch (e) { }
-  if (standalone || hidden) return;
+  if (standalone) return; // opened from the icon already
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const inApp = /FBAN|FBAV|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Line\/|WhatsApp/i.test(ua);
   const how = $('instHow'), here = location.host + location.pathname, android = /Android/i.test(ua);
-  $('instBox').hidden = false;
+  $('instBtn').hidden = false;
   let deferred = null, triedChrome = false;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
-  window.addEventListener('appinstalled', () => { $('instBox').hidden = true; });
+  window.addEventListener('appinstalled', () => { $('instBtn').hidden = true; $('instHow').hidden = true; });
   $('instBtn').addEventListener('click', async () => {
     if (deferred) { // Android Chrome: the phone's own "add" dialog
       deferred.prompt();
-      try { const r = await deferred.userChoice; if (r && r.outcome === 'accepted') $('instBox').hidden = true; } catch (e) { }
+      try { const r = await deferred.userChoice; if (r && r.outcome === 'accepted') $('instBtn').hidden = true; } catch (e) { }
       deferred = null; return;
     }
     if (android && !triedChrome) { triedChrome = true; location.href = 'intent://' + here + '#Intent;scheme=https;package=com.android.chrome;end'; return; } // from WhatsApp: reopen in Chrome, where the button works
     how.hidden = false;
     how.textContent = android ? 'اضغط ⋮ فوق في Chrome واختار «إضافة إلى الشاشة الرئيسية».' : ios ? 'الآيفون ما بيسمح لأي موقع يضيف أيقونة من زر. اضغط زر المشاركة ⬆️ في Safari واختار «إضافة إلى الشاشة الرئيسية».' : 'من قائمة المتصفح اختار «تثبيت».';
   });
-  $('instX').addEventListener('click', () => { $('instBox').hidden = true; try { localStorage.setItem('instHidden', '1'); } catch (e) { } });
 })();
 }
