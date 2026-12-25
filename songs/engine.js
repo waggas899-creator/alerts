@@ -455,7 +455,6 @@ function diamond(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.line
 function titleBlock(ctx, T, P, s, t) {
   // 1) the creator's name (locked)
   const s2 = line(ctx, LOCK_NAME, 'Cairo', 116, Y_NAME, 960, P.name);
-  sheen(ctx, LOCK_NAME, 'Cairo', s2, Y_NAME, t, 6 + T.frame % 3, .7);
   // 2) divider: lines that thin out, a centre jewel and two small ones
   ctx.save();
   const half = 300, g = frameGrad(ctx, P, W / 2 - half, W / 2 + half);
@@ -517,6 +516,30 @@ function loadImage(T) {
   im.src = T.img; imgs[T.id] = rec; return rec.p;
 }
 
+let ovCache = null;
+function overlay(T, P, s) {
+  const key = T.id + '|' + (s.name || '') + '|' + (s.artist || '');
+  if (ovCache && ovCache.key === key) return ovCache;
+  const c = ovCache && ovCache.c || document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H);
+  const v = ctx.createLinearGradient(0, 0, 0, H);
+  v.addColorStop(0, 'rgba(0,0,0,.45)'); v.addColorStop(.18, 'rgba(0,0,0,.05)'); v.addColorStop(.42, 'rgba(0,0,0,.22)');
+  v.addColorStop(.62, 'rgba(0,0,0,.18)'); v.addColorStop(.85, 'rgba(0,0,0,.42)'); v.addColorStop(1, 'rgba(0,0,0,.58)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.translate(W / 2, 990); ctx.scale(1, .5);
+  const r = ctx.createRadialGradient(0, 0, 0, 0, 0, 620); r.addColorStop(0, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = r; ctx.fillRect(-700, -700, 1400, 1400); ctx.restore();
+  const s1 = line(ctx, LOCK_TOP, 'Mateen', 64, 168, 640, P.top);
+  ornament(ctx, P, 178, 330);
+  titleBlock(ctx, T, P, s, 0);
+  const s2 = fitFont(ctx, LOCK_NAME, 'Cairo', 116, 960);
+  drawFrame(ctx, T, P, 0);
+  const res = { key, c, s1, s2 };
+  // only keep it once the fonts are really in, otherwise it's redrawn next frame
+  if (fontReady('700 40px Mateen') && fontReady('700 40px Cairo')) ovCache = res; else ovCache = { key: '', c };
+  return res;
+}
+
 /* ---------- one full frame ----------
    s = { name, artist, lines: [{text, start, end}], tplIndex }, t = song time in seconds */
 function render(ctx, T, s, t) {
@@ -531,21 +554,12 @@ function render(ctx, T, s, t) {
   } else { loadImage(T); }
   for (const [name, o] of T.fx) { try { FX[name](ctx, t, o || {}); } catch (e) { } }
   ctx.globalAlpha = 1;
-  // readability shading
-  const v = ctx.createLinearGradient(0, 0, 0, H);
-  v.addColorStop(0, 'rgba(0,0,0,.45)'); v.addColorStop(.18, 'rgba(0,0,0,.05)'); v.addColorStop(.42, 'rgba(0,0,0,.22)');
-  v.addColorStop(.62, 'rgba(0,0,0,.18)'); v.addColorStop(.85, 'rgba(0,0,0,.42)'); v.addColorStop(1, 'rgba(0,0,0,.58)');
-  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.translate(W / 2, 990); ctx.scale(1, .5);
-  const r = ctx.createRadialGradient(0, 0, 0, 0, 0, 620); r.addColorStop(0, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = r; ctx.fillRect(-700, -700, 1400, 1400); ctx.restore();
-  // locked texts
-  const s1 = line(ctx, LOCK_TOP, 'Mateen', 64, 168, 640, P.top);
-  ornament(ctx, P, 178, 330);
-  sheen(ctx, LOCK_TOP, 'Mateen', s1, 168, t, 5 + T.cam % 4, .2);
-  titleBlock(ctx, T, P, s, t);
-  // lyric frame + the line being sung
-  drawFrame(ctx, T, P, t);
+  // everything that doesn't move is drawn once into a layer and reused every frame (much faster)
+  const ov = overlay(T, P, s);
+  ctx.drawImage(ov.c, 0, 0);
+  sheen(ctx, LOCK_TOP, 'Mateen', ov.s1, 168, t, 5 + T.cam % 4, .2);
+  sheen(ctx, LOCK_NAME, 'Cairo', ov.s2, Y_NAME, t, 6 + T.frame % 3, .7);
+  // the line being sung
   const L = s.lines || [];
   for (let i = 0; i < L.length; i++) {
     const ln = L[i], next = L[i + 1];

@@ -170,7 +170,7 @@ function pickType() {
 }
 let outBlob = null, outName = '';
 const FPS = 25, VBR = 1.8e6;
-let fastJob = null; // {cancel:false} while the fast export runs
+let fastJob = null, fastWhy = ''; // {cancel:false} while the fast export runs
 function exportUI(on) {
   $('expBox').hidden = !on; $('exportBtn').disabled = on; if (on) { $('doneBox').hidden = true; $('expProg').value = 0; }
 }
@@ -205,7 +205,7 @@ $('exportBtn').addEventListener('click', async () => {
         canvas: cv, duration: dur, blob: mediaBlob, fps: FPS, bitrate: VBR,
         draw: t => E.render(ctx, T, st, t),
         isCancelled: () => job.cancel,
-        onProgress: (p, eta) => { $('expProg').value = p; $('expMsg').textContent = `بيصدّر ${AR(Math.round(p * 100))}٪ ${fmtEta(eta)}`; },
+        onProgress: (p, eta) => { $('expProg').value = p; $('expMsg').textContent = `تصدير سريع: ${AR(Math.round(p * 100))}٪ ${fmtEta(eta)}`; },
       });
       fastJob = null; try { lock && lock.release(); } catch (e) { }
       exportUI(false);
@@ -216,6 +216,7 @@ $('exportBtn').addEventListener('click', async () => {
       fastJob = null;
       if (job.cancel) { exportUI(false); try { lock && lock.release(); } catch (_) { } return; }
       console.warn('fast export failed, using real-time', e);
+      fastWhy = String(e && e.message || e).slice(0, 80);
     }
   }
   // 2) fallback: record the canvas and the sound while the song plays once
@@ -224,7 +225,7 @@ $('exportBtn').addEventListener('click', async () => {
   const stream = new MediaStream([...cv.captureStream(FPS).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
   const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: VBR, audioBitsPerSecond: 160e3 } : { videoBitsPerSecond: VBR });
   const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  recording = rec; $('expMsg').textContent = 'بيصدّر مع تشغيل الأغنية… خلّي الشاشة مفتوحة';
+  recording = rec; $('expMsg').textContent = 'الطريقة السريعة ما اشتغلت في جوالك' + (fastWhy ? ' (' + fastWhy + ')' : '') + '، فبيصدّر بالطريقة العادية مع تشغيل الأغنية… خلّي الشاشة مفتوحة';
   rec.onstop = () => {
     try { lock && lock.release(); } catch (e) { }
     const cancelled = rec._cancel; recording = null; exportUI(false);
