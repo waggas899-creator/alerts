@@ -8,7 +8,7 @@ const media = $('media');
 const DEMO = { name: 'اسم الأغنية', artist: 'صاحب الأغنية', lines: ['هنا بيظهر سطر الكلمات', 'كل حرف بيتحرك لوحده', 'وكل قالب بحركة مختلفة'] };
 
 /* ---------- state + draft saved in this browser (IndexedDB) ---------- */
-const S = { step: 1, tpl: 0, name: '', artist: '', items: [], fileName: '', fileSize: 0, hasMedia: false };
+const S = { step: 1, tpl: 0, name: '', artist: '', designer: '', items: [], fileName: '', fileSize: 0, hasMedia: false };
 let mediaBlob = null, mediaURL = '';
 const DB = (() => {
   let p = null;
@@ -29,16 +29,16 @@ const scriptLines = () => S.items.map(it => ({ text: it.text, start: it.start, e
 function demoState(t) {
   const L = S.items.length ? S.items.map(i => i.text) : DEMO.lines, d = 4.2, cyc = (t % (d * L.length));
   const lines = L.map((text, i) => ({ text, start: i * d + (t - cyc), end: i * d + (t - cyc) + d - 1.2 }));
-  return { name: S.name || DEMO.name, artist: S.artist || DEMO.artist, lines };
+  return { name: S.name || DEMO.name, artist: S.artist || DEMO.artist, designer: S.designer, lines };
 }
 
 /* ---------- steps ---------- */
 const stepBtns = [...$('steps').querySelectorAll('button')];
-function canGo(n) { if (n >= 2 && !S.hasMedia) return false; if (n >= 4 && !(S.name.trim() && S.artist.trim())) return false; if (n >= 5 && !S.items.length) return false; return true; }
+function canGo(n) { if (n >= 2 && !S.hasMedia) return false; if (n >= 4 && !(S.name.trim() && S.artist.trim() && (S.designer || '').trim())) return false; if (n >= 5 && !S.items.length) return false; return true; }
 function go(n) {
   if (recording || fastJob) return;
   if (!canGo(n)) {
-    if (!S.hasMedia) go(1); else if (!(S.name.trim() && S.artist.trim())) go(3);
+    if (!S.hasMedia) go(1); else if (!(S.name.trim() && S.artist.trim() && (S.designer || '').trim())) go(3);
     else { go(4); const m = $('syncMsg'); m.className = 'err'; m.textContent = 'أضف سطر واحد على الأقل قبل التصدير.'; }
     return;
   }
@@ -90,8 +90,8 @@ function markTpl() { $('grid').querySelectorAll('button').forEach(b => b.setAttr
 $('next2').addEventListener('click', () => go(3));
 
 /* ---------- step 3: texts ---------- */
-for (const [id, key] of [['inName', 'name'], ['inArtist', 'artist']]) $(id).addEventListener('input', e => { S[key] = e.target.value; save(); });
-$('next3').addEventListener('click', () => { for (const [id, ok] of [['inName', S.name.trim()], ['inArtist', S.artist.trim()]]) if (!ok) { $(id).focus(); $(id).style.borderColor = '#e66'; setTimeout(() => $(id).style.borderColor = '', 2500); return; } go(4); });
+for (const [id, key] of [['inName', 'name'], ['inArtist', 'artist'], ['inDesigner', 'designer']]) $(id).addEventListener('input', e => { S[key] = e.target.value; if (key === 'designer') { try { localStorage.setItem('designer', e.target.value); } catch (_) { } } save(); });
+$('next3').addEventListener('click', () => { for (const [id, ok] of [['inName', S.name.trim()], ['inArtist', S.artist.trim()], ['inDesigner', S.designer.trim()]]) if (!ok) { $(id).focus(); $(id).style.borderColor = '#e66'; setTimeout(() => $(id).style.borderColor = '', 2500); return; } go(4); });
 
 /* ---------- step 4: add a line at each verse ---------- */
 const fmt = s => !isFinite(s) ? '--:--' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s % 1) * 10)}`;
@@ -179,7 +179,7 @@ function pickType() {
   return list.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 }
 let outBlob = null, outName = '', outSig = '';
-const sig = () => JSON.stringify([S.tpl, S.name, S.artist, S.items, $('hdQ').checked, S.fileName, S.fileSize]);
+const sig = () => JSON.stringify([S.tpl, S.name, S.artist, S.designer, S.items, $('hdQ').checked, S.fileName, S.fileSize]);
 const FPS = 24;
 const QUAL = { fast: { w: 720, h: 1280, br: 1.4e6 }, hd: { w: 1080, h: 1920, br: 1.8e6 } };
 let fastJob = null, fastWhy = ''; // {cancel:false} while the fast export runs
@@ -221,7 +221,7 @@ $('exportBtn').addEventListener('click', async () => {
   if (window.FastExport && isFinite(dur) && dur > 0) {
     const job = fastJob = { cancel: false };
     try {
-      const st = { name: S.name, artist: S.artist, lines: scriptLines() };
+      const st = { name: S.name, artist: S.artist, designer: S.designer, lines: scriptLines() };
       const blob = await FastExport.run({
         duration: dur, blob: mediaBlob, fps: FPS, bitrate: q.br, width: q.w, height: q.h,
         draw: (c2, t) => E.render(c2, T, st, t),
@@ -314,7 +314,9 @@ function frame(now) {
   if (m) setMedia(m, S.fileName);
   if (!Array.isArray(S.items)) S.items = [];
   delete S.lyrics; delete S.times;
-  $('inName').value = S.name; $('inArtist').value = S.artist;
+  if (!S.designer) { try { S.designer = localStorage.getItem('designer') || ''; } catch (e) { } }
+  if (typeof S.designer !== 'string') S.designer = '';
+  $('inName').value = S.name; $('inArtist').value = S.artist; $('inDesigner').value = S.designer;
   E.loadImage(TPL[S.tpl]);
   await document.fonts.load('700 40px Mateen'); await document.fonts.load('700 40px Amiri'); await document.fonts.load('700 40px Cairo');
   go(S.hasMedia ? Math.min(S.step || 1, 5) : 1);
@@ -322,6 +324,34 @@ function frame(now) {
   requestAnimationFrame(frame);
 })();
 window.__S = S; window.__go = go;
+
+/* ---------- updates reach everyone by themselves ----------
+   The page checks the published version number; when a newer one is up it reloads itself
+   (the project is saved in the phone, so nothing is lost). Never in the middle of an export or while typing a line. */
+const APP_V = 19;
+let updWaiting = false;
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const v = (await r.json()).v;
+    if (v > APP_V) { updWaiting = v; tryReload(); }
+  } catch (e) { }
+}
+function tryReload() {
+  if (!updWaiting) return;
+  const busy = recording || fastJob || !$('editor').hidden || (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) || !media.paused;
+  if (busy) { setTimeout(tryReload, 5000); return; }
+  // a fresh address makes the server hand over the new page straight away
+  let n = 0; try { n = +sessionStorage.getItem('upd' + updWaiting) || 0; sessionStorage.setItem('upd' + updWaiting, n + 1); } catch (e) { }
+  if (n >= 3) return; // never loop
+  const go2 = () => location.replace(location.pathname + '?v=' + updWaiting + '.' + Date.now().toString(36));
+  clearTimeout(saveT); DB.set('draft', JSON.parse(JSON.stringify(S))).then(go2, go2);
+}
+if (!/claudeusercontent|claude\.ai/.test(location.host)) {
+  setTimeout(checkUpdate, 3000);
+  setInterval(checkUpdate, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+}
 
 /* ---------- home-screen icon ---------- */
 try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claudeusercontent|claude\.ai/.test(location.host)) navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { }

@@ -507,6 +507,21 @@ function titleBlock(ctx, T, P, s, t) {
   }
 }
 
+/* «تصميم: …» — the word is fixed, the name is the supervisor's */
+const Y_DES = 1322;
+function designerLine(ctx, P, name) {
+  name = (name || '').trim(); if (!name) return;
+  const text = 'تصميم: ' + name, fs = fitFont(ctx, text, 'Mateen', 46, 700);
+  ctx.save(); ctx.font = `700 ${fs}px Mateen`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+  const tw = ctx.measureText(text).width, g = frameGrad(ctx, P, W / 2 - tw / 2 - 90, W / 2 + tw / 2 + 90);
+  rr(ctx, W / 2 - tw / 2 - 30, Y_DES - fs * .62, tw + 60, fs * 1.3, fs * .65); ctx.fillStyle = 'rgba(0,0,0,.40)'; ctx.fill();
+  ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.globalAlpha = .8;
+  for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(W / 2 + d * (tw / 2 + 42), Y_DES); ctx.lineTo(W / 2 + d * (tw / 2 + 100), Y_DES); ctx.stroke(); }
+  ctx.globalAlpha = 1; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = 'rgba(255,248,232,.95)'; ctx.fillText(text, W / 2, Y_DES + 2);
+  ctx.restore();
+}
+
 /* ---------- picture loading ---------- */
 const imgs = {};
 function loadImage(T) {
@@ -518,7 +533,7 @@ function loadImage(T) {
 
 let ovCache = null;
 function overlay(T, P, s) {
-  const key = T.id + '|' + (s.name || '') + '|' + (s.artist || '');
+  const key = T.id + '|' + (s.name || '') + '|' + (s.artist || '') + '|' + (s.designer || '');
   if (ovCache && ovCache.key === key) return ovCache;
   const c = ovCache && ovCache.c || document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H);
@@ -532,6 +547,7 @@ function overlay(T, P, s) {
   const s1 = line(ctx, LOCK_TOP, 'Mateen', 64, 168, 640, P.top);
   ornament(ctx, P, 178, 330);
   titleBlock(ctx, T, P, s, 0);
+  designerLine(ctx, P, s.designer);
   const s2 = fitFont(ctx, LOCK_NAME, 'Cairo', 116, 960);
   drawFrame(ctx, T, P, 0);
   const res = { key, c, s1, s2 };
