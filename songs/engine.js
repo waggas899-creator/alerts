@@ -318,7 +318,7 @@ const IDLE = [
   () => ({}),
   t => ({ dx: Math.sin(t * 1.1) * 6, dy: Math.cos(t * 1.4) * 3 }),
 ];
-const LYR = { family: 'Ruqaa', size: 92 };
+const LYR = { get family() { return FONTS.lyric; }, size: 92 };
 
 /* the whole line is shaped once by the browser into a bitmap; letters are slices of it,
    so the joins are always correct and the slices fit back together exactly */
@@ -433,6 +433,81 @@ function ornament(ctx, P, y, half) {
   ctx.restore();
 }
 
+
+/* ---------- the title block: creator name, divider, song name in a cartouche, artist badge ---------- */
+const FONTS = { song: 'Ruqaa', artist: 'Amiri', lyric: 'Ruqaa' };
+const Y_NAME = 806, Y_DIV = 902, Y_SONG = 1022, Y_ART = 1192;
+function cartouche(ctx, cx, cy, w, h) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, n = h * .42, r = 18;
+  ctx.beginPath();
+  ctx.moveTo(x0 + n, y0); ctx.lineTo(x1 - n, y0);
+  ctx.quadraticCurveTo(x1 - n * .35, y0 + r * .2, x1, cy); ctx.quadraticCurveTo(x1 - n * .35, y1 - r * .2, x1 - n, y1);
+  ctx.lineTo(x0 + n, y1);
+  ctx.quadraticCurveTo(x0 + n * .35, y1 - r * .2, x0, cy); ctx.quadraticCurveTo(x0 + n * .35, y0 + r * .2, x0 + n, y0);
+  ctx.closePath();
+}
+function frameGrad(ctx, P, x0, x1) {
+  const g = ctx.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, P.frame[1]); g.addColorStop(.3, P.frame[0]); g.addColorStop(.5, P.frame[2]); g.addColorStop(.7, P.frame[0]); g.addColorStop(1, P.frame[1]);
+  return g;
+}
+function diamond(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); }
+function titleBlock(ctx, T, P, s, t) {
+  // 1) the creator's name (locked)
+  const s2 = line(ctx, LOCK_NAME, 'Cairo', 116, Y_NAME, 960, P.name);
+  sheen(ctx, LOCK_NAME, 'Cairo', s2, Y_NAME, t, 6 + T.frame % 3, .7);
+  // 2) divider: lines that thin out, a centre jewel and two small ones
+  ctx.save();
+  const half = 300, g = frameGrad(ctx, P, W / 2 - half, W / 2 + half);
+  ctx.fillStyle = g; ctx.strokeStyle = g; ctx.shadowColor = P.glow; ctx.shadowBlur = 10;
+  for (const d of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(W / 2 + d * 26, Y_DIV - 2.5); ctx.lineTo(W / 2 + d * half, Y_DIV); ctx.lineTo(W / 2 + d * 26, Y_DIV + 2.5); ctx.closePath(); ctx.fill();
+    diamond(ctx, W / 2 + d * (half * .62), Y_DIV, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(W / 2 + d * (half + 14), Y_DIV, 5, 0, TAU); ctx.fill();
+  }
+  diamond(ctx, W / 2, Y_DIV, 15); ctx.fill();
+  ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,.45)'; diamond(ctx, W / 2, Y_DIV, 6); ctx.fill();
+  ctx.restore();
+  // 3) the song name inside a cartouche
+  if (s.name) {
+    const fs = fitFont(ctx, s.name, FONTS.song, 98, 800);
+    ctx.font = `700 ${fs}px ${FONTS.song}`;
+    const tw = ctx.measureText(s.name).width, w = Math.min(1000, Math.max(560, tw + 190)), h = 156;
+    ctx.save();
+    cartouche(ctx, W / 2, Y_SONG, w, h);
+    const fill = ctx.createLinearGradient(0, Y_SONG - h / 2, 0, Y_SONG + h / 2);
+    fill.addColorStop(0, 'rgba(0,0,0,.30)'); fill.addColorStop(.5, 'rgba(0,0,0,.55)'); fill.addColorStop(1, 'rgba(0,0,0,.30)');
+    ctx.fillStyle = fill; ctx.fill();
+    const fg = frameGrad(ctx, P, W / 2 - w / 2, W / 2 + w / 2);
+    ctx.strokeStyle = fg; ctx.lineWidth = 4; ctx.shadowColor = P.glow; ctx.shadowBlur = 12 + 6 * Math.sin(t * 1.8); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.globalAlpha = .8; cartouche(ctx, W / 2, Y_SONG, w - 34, h - 26); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = fg;
+    for (const d of [-1, 1]) { diamond(ctx, W / 2 + d * (w / 2 + 16), Y_SONG, 9); ctx.fill(); }
+    ctx.restore();
+    line(ctx, s.name, FONTS.song, fs, Y_SONG + 4, 800, P.song);
+  }
+  // 4) artist: a small filled «رائعة» badge, then the name
+  if (s.artist) {
+    const lab = 'رائعة', ls = 46;
+    let as = 66; ctx.font = `700 ${as}px ${FONTS.artist}`;
+    let aw = ctx.measureText(s.artist).width;
+    ctx.font = `700 ${ls}px ${FONTS.artist}`; const lw = ctx.measureText(lab).width + 44, gap = 22;
+    if (aw + lw + gap > 900) { as = Math.floor(as * (900 - lw - gap) / aw); ctx.font = `700 ${as}px ${FONTS.artist}`; aw = ctx.measureText(s.artist).width; }
+    const total = lw + gap + aw, right = W / 2 + total / 2;
+    ctx.save();
+    rr(ctx, right - total - 30, Y_ART - 46, total + 46, 92, 46); ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = frameGrad(ctx, P, right - total - 30, right + 16); ctx.globalAlpha = .7; ctx.stroke(); ctx.globalAlpha = 1;
+    rr(ctx, right - lw, Y_ART - 34, lw, 68, 34);
+    ctx.fillStyle = frameGrad(ctx, P, right - lw, right); ctx.shadowColor = P.glow; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.font = `700 ${ls}px ${FONTS.artist}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+    ctx.fillStyle = 'rgba(20,12,6,.92)'; ctx.fillText(lab, right - lw / 2, Y_ART + 2);
+    ctx.font = `700 ${as}px ${FONTS.artist}`; ctx.textAlign = 'right';
+    ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = grad(ctx, P.artist, Y_ART - as * .6, Y_ART + as * .6); ctx.fillText(s.artist, right - lw - gap, Y_ART + 2);
+    ctx.restore();
+  }
+}
+
 /* ---------- picture loading ---------- */
 const imgs = {};
 function loadImage(T) {
@@ -461,18 +536,14 @@ function render(ctx, T, s, t) {
   v.addColorStop(0, 'rgba(0,0,0,.45)'); v.addColorStop(.18, 'rgba(0,0,0,.05)'); v.addColorStop(.42, 'rgba(0,0,0,.22)');
   v.addColorStop(.62, 'rgba(0,0,0,.18)'); v.addColorStop(.85, 'rgba(0,0,0,.42)'); v.addColorStop(1, 'rgba(0,0,0,.58)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.translate(W / 2, 1010); ctx.scale(1, .42);
+  ctx.save(); ctx.translate(W / 2, 990); ctx.scale(1, .5);
   const r = ctx.createRadialGradient(0, 0, 0, 0, 0, 620); r.addColorStop(0, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = r; ctx.fillRect(-700, -700, 1400, 1400); ctx.restore();
   // locked texts
   const s1 = line(ctx, LOCK_TOP, 'Amiri', 68, 168, 640, P.top);
   ornament(ctx, P, 178, 330);
   sheen(ctx, LOCK_TOP, 'Amiri', s1, 168, t, 5 + T.cam % 4, .2);
-  const s2 = line(ctx, LOCK_NAME, 'Cairo', 118, 880, 960, P.name);
-  sheen(ctx, LOCK_NAME, 'Cairo', s2, 880, t, 6 + T.frame % 3, .7);
-  // supervisor texts
-  line(ctx, s.name, 'Ruqaa', 104, 1030, 900, P.song);
-  if (s.artist) line(ctx, 'رائعة ' + s.artist, 'Amiri', 62, 1140, 860, P.artist);
+  titleBlock(ctx, T, P, s, t);
   // lyric frame + the line being sung
   drawFrame(ctx, T, P, t);
   const L = s.lines || [];
@@ -483,5 +554,5 @@ function render(ctx, T, s, t) {
   }
 }
 
-window.SongEngine = { W, H, render, loadImage, palette, FX, LOCK_TOP, LOCK_NAME, ENTER, EXIT };
+window.SongEngine = { W, H, render, loadImage, palette, FX, LOCK_TOP, LOCK_NAME, ENTER, EXIT, FONTS, lineCache, glyphCache };
 })();

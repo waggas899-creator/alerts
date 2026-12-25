@@ -169,42 +169,81 @@ function pickType() {
   return list.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 }
 let outBlob = null, outName = '';
+const FPS = 25, VBR = 1.8e6;
+let fastJob = null; // {cancel:false} while the fast export runs
+function exportUI(on) {
+  $('expBox').hidden = !on; $('exportBtn').disabled = on; if (on) { $('doneBox').hidden = true; $('expProg').value = 0; }
+}
+function finishExport(blob) {
+  outBlob = blob;
+  const mt = (blob.type || 'video/mp4').split(';')[0], ext = mt.includes('mp4') ? 'mp4' : 'webm';
+  outName = ((S.name || 'اغنية').replace(/[\\/:*?"<>|]/g, '').trim() || 'اغنية') + ' - قالب ' + (S.tpl + 1) + '.' + ext;
+  outFile = new File([blob], outName, { type: mt });
+  const canShare = !!(navigator.canShare && (() => { try { return navigator.canShare({ files: [outFile] }); } catch (e) { return false; } })());
+  $('doneBox').hidden = false; $('doneMsg').textContent = `✓ الفيديو جاهز (${ext.toUpperCase()}، ${(blob.size / 1048576).toFixed(0)} ميجا)`;
+  $('shareBtn').hidden = !canShare;
+  $('dlBtn').classList.toggle('alt', canShare);
+  $('saveHint').hidden = !canShare;
+}
+let outFile = null;
+const fmtEta = s => !isFinite(s) ? '' : s < 60 ? `باقي حوالي ${AR(Math.max(1, Math.round(s)))} ثانية` : `باقي حوالي ${AR(Math.round(s / 60))} دقيقة`;
 $('exportBtn').addEventListener('click', async () => {
-  if (!window.MediaRecorder || !cv.captureStream) { $('expBox').hidden = false; $('expMsg').textContent = 'المتصفح ده ما بيدعم التصدير. جرّب Chrome في أندرويد أو Safari حديث في الآيفون.'; return; }
-  if (recording) return;
-  try { audioGraph(); AC.resume().catch(() => { }); } catch (e) { }
-  if (!recDest) { $('expBox').hidden = false; $('expMsg').textContent = 'ما قدرت أوصل لصوت الأغنية في المتصفح ده.'; return; }
-  await E.loadImage(TPL[S.tpl]); await document.fonts.ready;
-  const type = pickType();
-  const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
-  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 6e6, audioBitsPerSecond: 192e3 } : { videoBitsPerSecond: 6e6 });
-  const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  if (recording || fastJob) return;
+  const T = TPL[S.tpl];
+  try { audioGraph(); AC.resume().catch(() => { }); } catch (e) { } // ready for the real-time fallback (needs the tap)
+  exportUI(true); $('expMsg').textContent = 'بيجهّز…';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch (e) { }
-  recording = rec; $('expBox').hidden = false; $('doneBox').hidden = true; $('exportBtn').disabled = true; $('expMsg').textContent = 'بيصدّر… خلّي الشاشة مفتوحة';
+  await E.loadImage(T); await document.fonts.ready;
+  media.pause();
+  const dur = media.duration;
+  // 1) fast path: draw frames as fast as possible and encode with the phone's video encoder
+  if (window.FastExport && isFinite(dur) && dur > 0) {
+    const job = fastJob = { cancel: false };
+    try {
+      const st = { name: S.name, artist: S.artist, lines: scriptLines() };
+      const blob = await FastExport.run({
+        canvas: cv, duration: dur, blob: mediaBlob, fps: FPS, bitrate: VBR,
+        draw: t => E.render(ctx, T, st, t),
+        isCancelled: () => job.cancel,
+        onProgress: (p, eta) => { $('expProg').value = p; $('expMsg').textContent = `بيصدّر ${AR(Math.round(p * 100))}٪ ${fmtEta(eta)}`; },
+      });
+      fastJob = null; try { lock && lock.release(); } catch (e) { }
+      exportUI(false);
+      if (blob) finishExport(blob);
+      else if (job.hiddenStop) { $('expBox').hidden = false; $('expProg').value = 0; $('expMsg').textContent = 'التصدير وقف لما خرجت من الصفحة أو قفلت الشاشة. اضغط «تصدير الفيديو» تاني وخلّي الصفحة مفتوحة.'; }
+      return;
+    } catch (e) {
+      fastJob = null;
+      if (job.cancel) { exportUI(false); try { lock && lock.release(); } catch (_) { } return; }
+      console.warn('fast export failed, using real-time', e);
+    }
+  }
+  // 2) fallback: record the canvas and the sound while the song plays once
+  if (!window.MediaRecorder || !cv.captureStream || !recDest) { $('expMsg').textContent = 'المتصفح ده ما بيدعم التصدير. حدّث الجوال أو جرّب Chrome.'; $('exportBtn').disabled = false; return; }
+  const type = pickType();
+  const stream = new MediaStream([...cv.captureStream(FPS).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: VBR, audioBitsPerSecond: 160e3 } : { videoBitsPerSecond: VBR });
+  const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recording = rec; $('expMsg').textContent = 'بيصدّر مع تشغيل الأغنية… خلّي الشاشة مفتوحة';
   rec.onstop = () => {
     try { lock && lock.release(); } catch (e) { }
-    const cancelled = rec._cancel; recording = null; $('exportBtn').disabled = false; $('expBox').hidden = true;
+    const cancelled = rec._cancel; recording = null; exportUI(false);
     if (cancelled || !chunks.length) return;
-    const mt = (rec.mimeType || type || 'video/webm').split(';')[0], ext = mt.includes('mp4') ? 'mp4' : 'webm';
-    outBlob = new Blob(chunks, { type: mt });
-    outName = ((S.name || 'اغنية').replace(/[\\/:*?"<>|]/g, '').trim() || 'اغنية') + ' - قالب ' + (S.tpl + 1) + '.' + ext;
-    $('doneBox').hidden = false; $('doneMsg').textContent = `✓ الفيديو جاهز (${ext.toUpperCase()}، ${(outBlob.size / 1048576).toFixed(1)} ميجا)`;
-    $('shareBtn').hidden = !(navigator.canShare && navigator.canShare({ files: [new File([outBlob], outName, { type: mt })] }));
+    finishExport(new Blob(chunks, { type: (rec.mimeType || type || 'video/webm').split(';')[0] }));
   };
-  media.pause();
   if (media.currentTime > 0) await new Promise(r => { media.addEventListener('seeked', r, { once: true }); media.currentTime = 0; setTimeout(r, 2000); });
   rec.start(1000);
   media.onended = () => { if (recording === rec) setTimeout(() => rec.state !== 'inactive' && rec.stop(), 300); };
   try { await playMedia(); } catch (e) { rec._cancel = true; rec.stop(); }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && recording) { $('expMsg').textContent = 'رجعت؟ الفيديو اتوقف لما قفلت الشاشة. ابدأ التصدير من جديد.'; recording._cancel = true; media.pause(); recording.stop(); setTimeout(() => { $('expBox').hidden = false; }, 50); } });
-$('expCancel').addEventListener('click', () => { if (recording) { recording._cancel = true; media.pause(); recording.stop(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && fastJob) { fastJob.cancel = true; fastJob.hiddenStop = true; } if (document.hidden && recording) { $('expMsg').textContent = 'رجعت؟ الفيديو اتوقف لما قفلت الشاشة. ابدأ التصدير من جديد.'; recording._cancel = true; media.pause(); recording.stop(); setTimeout(() => { $('expBox').hidden = false; }, 50); } });
+$('expCancel').addEventListener('click', () => { if (fastJob) fastJob.cancel = true; if (recording) { recording._cancel = true; media.pause(); recording.stop(); } });
 $('dlBtn').addEventListener('click', async () => {
   if (!outBlob) return;
   if (DL) { try { await DL.save({ filename: outName, data: outBlob }); return; } catch (e) { if (e && /declin|cancel|abort/i.test(e.code + ' ' + e.message)) return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(outBlob); a.download = outName; document.body.appendChild(a); a.click(); a.remove();
+  const u = URL.createObjectURL(outBlob), a = document.createElement('a'); a.href = u; a.download = outName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 120000);
 });
-$('shareBtn').addEventListener('click', async () => { try { await navigator.share({ files: [new File([outBlob], outName, { type: outBlob.type })] }); } catch (e) { if (e && e.name !== 'AbortError') $('shareBtn').hidden = true; } });
+$('shareBtn').addEventListener('click', async () => { if (!outFile) return; try { await navigator.share({ files: [outFile] }); } catch (e) { if (e && e.name !== 'AbortError') { $('doneMsg').textContent = 'ما قدرت أفتح الحفظ. استخدم زر التنزيل.'; } } });
 
 let DL = null;
 try { window.claude?.use?.('downloads').then(d => { DL = d; }, () => { }); } catch (e) { }
@@ -214,7 +253,7 @@ let demoT0 = performance.now();
 function frame(now) {
   const T = TPL[S.tpl];
   if (S.step === 2) E.render(ctx, T, demoState((now - demoT0) / 1000), (now - demoT0) / 1000);
-  else if (S.step === 5) {
+  else if (S.step === 5 && !fastJob) {
     const t = media.currentTime || 0, st = { name: S.name, artist: S.artist, lines: scriptLines() };
     E.render(ctx, T, st, recording || !media.paused ? t : t);
   }
