@@ -292,7 +292,7 @@ function frame(now) {
   const T = TPL[S.tpl];
   if (S.step === 2) E.render(ctx, T, demoState((now - demoT0) / 1000), (now - demoT0) / 1000);
   else if (S.step === 5 && !fastJob) {
-    const t = media.currentTime || 0, st = { name: S.name, artist: S.artist, lines: scriptLines() };
+    const t = media.currentTime || 0, st = { name: S.name, artist: S.artist, designer: S.designer, lines: scriptLines() };
     E.render(ctx, T, st, recording || !media.paused ? t : t);
   }
   if (S.step === 1 && !$('fiPlayer').hidden) { $('fiNow').textContent = fmtS(media.currentTime); if (document.activeElement !== $('fiSeek')) $('fiSeek').value = media.currentTime; }
@@ -328,7 +328,7 @@ window.__S = S; window.__go = go;
 /* ---------- updates reach everyone by themselves ----------
    The page checks the published version number; when a newer one is up it reloads itself
    (the project is saved in the phone, so nothing is lost). Never in the middle of an export or while typing a line. */
-const APP_V = 19;
+const APP_V = 20;
 let updWaiting = false;
 async function checkUpdate() {
   try {
