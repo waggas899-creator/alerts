@@ -8,7 +8,7 @@ const media = $('media');
 const DEMO = { name: 'اسم الأغنية', artist: 'صاحب الأغنية', lines: ['هنا بيظهر سطر الكلمات', 'كل حرف بيتحرك لوحده', 'وكل قالب بحركة مختلفة'] };
 
 /* ---------- state + draft saved in this browser (IndexedDB) ---------- */
-const S = { step: 1, tpl: 0, name: '', artist: '', lyrics: '', times: [], fileName: '', hasMedia: false };
+const S = { step: 1, tpl: 0, name: '', artist: '', items: [], fileName: '', hasMedia: false };
 let mediaBlob = null, mediaURL = '';
 const DB = (() => {
   let p = null;
@@ -19,30 +19,30 @@ const DB = (() => {
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(() => DB.set('draft', JSON.parse(JSON.stringify(S))), 300); }
 
-/* ---------- lines ---------- */
-const lyricLines = () => S.lyrics.split('\n').map(l => l.trim()).filter(Boolean);
-function scriptLines() {
-  const L = lyricLines();
-  return L.map((text, i) => { const tm = S.times[i] || {}; return { text, start: tm.start ?? Infinity, end: tm.end ?? Infinity }; });
+/* ---------- lines: each one added at its moment in the song ---------- */
+function fixEnds() {
+  S.items.sort((a, b) => a.start - b.start);
+  const dur = isFinite(media.duration) ? media.duration : Infinity;
+  S.items.forEach((it, i) => { const nx = S.items[i + 1]; it.end = Math.min(nx ? nx.start : dur, it.start + 10); });
 }
+const scriptLines = () => S.items.map(it => ({ text: it.text, start: it.start, end: it.end }));
 function demoState(t) {
-  const L = lyricLines().length ? lyricLines() : DEMO.lines, d = 4.2, cyc = (t % (d * L.length));
+  const L = S.items.length ? S.items.map(i => i.text) : DEMO.lines, d = 4.2, cyc = (t % (d * L.length));
   const lines = L.map((text, i) => ({ text, start: i * d + (t - cyc), end: i * d + (t - cyc) + d - 1.2 }));
   return { name: S.name || DEMO.name, artist: S.artist || DEMO.artist, lines };
 }
 
 /* ---------- steps ---------- */
 const stepBtns = [...$('steps').querySelectorAll('button')];
-const synced = () => { const L = lyricLines(); return L.length > 0 && L.every((_, i) => S.times[i] && isFinite(S.times[i].start)); };
-function canGo(n) { if (n >= 2 && !S.hasMedia) return false; if (n >= 4 && !lyricLines().length) return false; if (n >= 5 && !synced()) return false; return true; }
+function canGo(n) { if (n >= 2 && !S.hasMedia) return false; if (n >= 4 && !(S.name.trim() && S.artist.trim())) return false; if (n >= 5 && !S.items.length) return false; return true; }
 function go(n) {
   if (recording) return;
   if (!canGo(n)) {
-    if (!S.hasMedia) go(1); else if (!lyricLines().length) go(3);
-    else { go(4); const m = $('syncMsg'); m.className = 'err'; m.textContent = 'كمّل مزامنة كل الأسطر أول، بعدين التصدير.'; }
+    if (!S.hasMedia) go(1); else if (!(S.name.trim() && S.artist.trim())) go(3);
+    else { go(4); const m = $('syncMsg'); m.className = 'err'; m.textContent = 'أضف سطر واحد على الأقل قبل التصدير.'; }
     return;
   }
-  tapI = -1; $('tapBtn').hidden = true; $('tapHint').hidden = true;
+  closeEditor(false);
   stopPlayback();
   S.step = n; save();
   for (let i = 1; i <= 5; i++) $('s' + i).hidden = i !== n;
@@ -64,7 +64,7 @@ function setMedia(blob, name) {
 }
 $('file').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
-  S.times = []; setMedia(f, f.name); DB.set('media', f); save();
+  S.items = []; setMedia(f, f.name); DB.set('media', f); save();
 });
 $('next1').addEventListener('click', () => go(2));
 $('newProj').addEventListener('click', async () => {
@@ -80,100 +80,69 @@ function markTpl() { $('grid').querySelectorAll('button').forEach(b => b.setAttr
 $('next2').addEventListener('click', () => go(3));
 
 /* ---------- step 3: texts ---------- */
-for (const [id, key] of [['inName', 'name'], ['inArtist', 'artist'], ['inLyrics', 'lyrics']]) $(id).addEventListener('input', e => { S[key] = e.target.value; if (key === 'lyrics') { const n = lyricLines().length; S.times = S.times.slice(0, n); } save(); });
-$('next3').addEventListener('click', () => { for (const [id, ok] of [['inName', S.name.trim()], ['inArtist', S.artist.trim()], ['inLyrics', lyricLines().length]]) if (!ok) { $(id).focus(); $(id).style.borderColor = '#e66'; setTimeout(() => $(id).style.borderColor = '', 2500); return; } go(4); });
+for (const [id, key] of [['inName', 'name'], ['inArtist', 'artist']]) $(id).addEventListener('input', e => { S[key] = e.target.value; save(); });
+$('next3').addEventListener('click', () => { for (const [id, ok] of [['inName', S.name.trim()], ['inArtist', S.artist.trim()]]) if (!ok) { $(id).focus(); $(id).style.borderColor = '#e66'; setTimeout(() => $(id).style.borderColor = '', 2500); return; } go(4); });
 
-/* ---------- step 4: sync ---------- */
+/* ---------- step 4: add a line at each verse ---------- */
 const fmt = s => !isFinite(s) ? '--:--' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s % 1) * 10)}`;
+const fmtS = s => !isFinite(s) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const svgPlay = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const svgDel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 function renderLines() {
-  const L = lyricLines();
-  $('lines').innerHTML = L.map((text, i) => `<li data-i="${i}"><span class="tm">${fmt(S.times[i]?.start)}</span><span class="tx"></span><span class="ctl"><button class="ib" data-a="minus" aria-label="قدّم السطر شوية">−</button><button class="ib" data-a="plus" aria-label="أخّر السطر شوية">+</button><button class="ib" data-a="play" aria-label="شغّل من السطر ده"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button></span></li>`).join('');
-  [...$('lines').children].forEach((li, i) => li.querySelector('.tx').textContent = L[i]);
+  $('lines').innerHTML = S.items.map((it, i) => `<li data-i="${i}"><button class="tm ib" data-a="play" style="width:auto;padding:0 8px" aria-label="شغّل من السطر ده">${svgPlay}${fmt(it.start)}</button><span class="tx" data-a="edit" role="button" tabindex="0"></span><span class="ctl"><button class="ib" data-a="minus" aria-label="قدّم السطر شوية">−</button><button class="ib" data-a="plus" aria-label="أخّر السطر شوية">+</button><button class="ib del" data-a="del" aria-label="امسح السطر">${svgDel}</button></span></li>`).join('');
+  [...$('lines').children].forEach((li, i) => li.querySelector('.tx').textContent = S.items[i].text);
+  $('next4').disabled = !S.items.length;
 }
+let edit = null; // {i} editing existing, or {t} new line at time t
+let resumeAfter = false;
+function openEditor(state) {
+  resumeAfter = !media.paused; media.pause();
+  edit = state; $('editor').hidden = false; $('addLine').hidden = true;
+  $('edLabel').textContent = state.i != null ? 'عدّل كلام السطر' : 'كلام السطر الجديد (عند ' + fmt(state.t) + ')';
+  $('edText').value = state.i != null ? S.items[state.i].text : '';
+  $('edText').focus();
+}
+function closeEditor(resume) {
+  if (!edit && $('editor').hidden) return;
+  edit = null; $('editor').hidden = true; $('addLine').hidden = false; $('edText').blur();
+  if (resume && resumeAfter) playMedia();
+  resumeAfter = false;
+}
+function saveEditor() {
+  if (!edit) return;
+  const text = $('edText').value.trim();
+  if (!text) { $('edText').focus(); $('edText').style.borderColor = '#e66'; setTimeout(() => $('edText').style.borderColor = '', 2000); return; }
+  let it;
+  if (edit.i != null) { it = S.items[edit.i]; it.text = text; }
+  else { it = { text, start: edit.t, end: edit.t + 6 }; S.items.push(it); }
+  fixEnds(); save(); renderLines();
+  const li = $('lines').children[S.items.indexOf(it)]; if (li) { li.classList.add('flash'); li.scrollIntoView({ block: 'nearest' }); }
+  $('syncMsg').className = 'okline'; $('syncMsg').textContent = '✓ اتحفظ. عدد الأسطر: ' + AR(S.items.length);
+  closeEditor(true);
+}
+$('addLine').addEventListener('click', () => { if (!S.hasMedia) return; openEditor({ t: Math.max(0, media.currentTime - .15) }); });
+$('edSave').addEventListener('click', saveEditor);
+$('edCancel').addEventListener('click', () => closeEditor(true));
+$('edText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveEditor(); } });
+let delArm = -1, delT;
 $('lines').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const i = +b.closest('li').dataset.i, tm = S.times[i];
-  if (b.dataset.a === 'play') { if (tm && isFinite(tm.start)) { media.currentTime = Math.max(0, tm.start - .5); playMedia(); } return; }
-  if (!tm) return;
-  const d = b.dataset.a === 'plus' ? .2 : -.2; const ns = Math.max(0, tm.start + d), dd = ns - tm.start; tm.start = ns; tm.end = Math.max(ns + .5, tm.end + dd); if (i > 0 && S.times[i - 1]) S.times[i - 1].end = Math.min(S.times[i - 1].end, tm.start);
-  save(); renderLines();
-});
-function setTimesFromStarts(starts, ends) {
-  const dur = media.duration || 0;
-  S.times = starts.map((s, i) => ({ start: s, end: ends ? ends[i] : Math.min(starts[i + 1] ?? dur, s + 8) }));
-  save(); renderLines();
-}
-
-async function decodeAny(blob) {
-  const buf = await blob.arrayBuffer(), errs = [];
-  const dec = (ctx) => new Promise((res, rej) => { try { const p = ctx.decodeAudioData(buf.slice(0), res, rej); if (p && p.then) p.then(res, rej); } catch (e) { rej(e); } });
-  const C = window.AudioContext || window.webkitAudioContext, O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (C) { let c; try { c = new C(); const a = await dec(c); try { c.close(); } catch (e) { } return a; } catch (e) { errs.push('A:' + (e && (e.name || e.message) || e)); try { c && c.close(); } catch (_) { } } }
-  for (const r of [44100, 48000]) if (O) { try { return await dec(new O(1, r, r)); } catch (e) { errs.push('O' + r + ':' + (e && (e.name || e.message) || e)); } }
-  throw new Error(errs.join(' ') || 'no decoder');
-}
-function voiceBand(audio) {
-  const n = audio.length, ch = audio.numberOfChannels, sr = audio.sampleRate, x = new Float32Array(n);
-  for (let c = 0; c < ch; c++) { const d = audio.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / ch; }
-  const hpA = Math.exp(-2 * Math.PI * 280 / sr), lpA = Math.exp(-2 * Math.PI * 3400 / sr);
-  let hpY = 0, hpX = 0, lp = 0;
-  for (let k = 0; k < 2; k++) { hpY = 0; hpX = 0; lp = 0; for (let i = 0; i < n; i++) { const v = x[i]; hpY = hpA * (hpY + v - hpX); hpX = v; lp = (1 - lpA) * hpY + lpA * lp; x[i] = lp; } }
-  return x;
-}
-/* auto: find sung phrases from the voice band of the audio, then fit the lines to them */
-$('autoSync').addEventListener('click', async () => {
-  const n = lyricLines().length; if (!n || !mediaBlob) return;
-  const msg = $('syncMsg'); msg.className = 'hint'; msg.textContent = 'بيسمع الأغنية… ثواني';
-  $('autoSync').disabled = true;
-  try {
-    const audio = await decodeAny(mediaBlob);
-    const sr = audio.sampleRate, x = voiceBand(audio);
-    const hop = sr * .05, env = [];
-    for (let i = 0; i + hop <= x.length; i += hop) { let s = 0; for (let j = 0; j < hop; j++) s += x[i + j] * x[i + j]; env.push(Math.sqrt(s / hop)); }
-    const sm = env.map((v, i) => { let s = 0, c = 0; for (let j = -3; j <= 3; j++) { const u = env[i + j]; if (u !== undefined) { s += u; c++; } } return s / c; });
-    const sorted = [...sm].sort((a, b) => a - b), q = f => sorted[Math.floor(f * (sorted.length - 1))];
-    const thr = q(.3) + (q(.9) - q(.3)) * .35;
-    let segs = [], on = -1;
-    sm.forEach((v, i) => { if (v > thr && on < 0) on = i; if ((v <= thr || i === sm.length - 1) && on >= 0) { segs.push([on * .05, i * .05]); on = -1; } });
-    segs = segs.reduce((a, s) => { const l = a[a.length - 1]; if (l && s[0] - l[1] < .35) l[1] = s[1]; else a.push([...s]); return a; }, []).filter(s => s[1] - s[0] > .5);
-    if (!segs.length) throw new Error('no voice');
-    while (segs.length > n) { let bi = 0, bg = Infinity; for (let i = 0; i < segs.length - 1; i++) { const g = segs[i + 1][0] - segs[i][1]; if (g < bg) { bg = g; bi = i; } } segs.splice(bi, 2, [segs[bi][0], segs[bi + 1][1]]); }
-    while (segs.length < n) { let bi = 0; segs.forEach((s, i) => { if (s[1] - s[0] > segs[bi][1] - segs[bi][0]) bi = i; }); const s = segs[bi], m = (s[0] + s[1]) / 2; segs.splice(bi, 1, [s[0], m], [m, s[1]]); }
-    setTimesFromStarts(segs.map(s => Math.max(0, s[0] - .15)), segs.map(s => s[1] + .2));
-    msg.className = 'okline'; msg.textContent = '✓ اتزامنت. شغّل الأغنية واتأكد، وصحّح أي سطر بـ − و + أو بالضغط.';
-  } catch (e) {
-    msg.className = 'err'; msg.textContent = 'ما قدرت أسمع الصوت تلقائياً من الملف ده. استخدم "تصحيح بالضغط". (' + String(e && e.message || e).slice(0, 120) + ')';
+  const b = e.target.closest('[data-a]'); if (!b) return; const i = +b.closest('li').dataset.i, it = S.items[i]; if (!it) return;
+  const a = b.dataset.a;
+  if (a === 'play') { media.currentTime = Math.max(0, it.start - .5); playMedia(); return; }
+  if (a === 'edit') { openEditor({ i }); return; }
+  if (a === 'del') {
+    if (delArm !== i) { delArm = i; b.classList.add('sure'); clearTimeout(delT); delT = setTimeout(() => { delArm = -1; b.classList.remove('sure'); }, 3000); return; }
+    delArm = -1; S.items.splice(i, 1); fixEnds(); save(); renderLines(); return;
   }
-  $('autoSync').disabled = false;
+  it.start = Math.max(0, it.start + (a === 'plus' ? .2 : -.2)); fixEnds(); save(); renderLines();
 });
-/* tap: press at the start of each line while the song plays */
-$('tapStart').addEventListener('click', () => {
-  tapI = 0; S.times = []; save(); media.currentTime = 0; playMedia();
-  $('tapBtn').hidden = false; $('tapHint').hidden = false; $('syncMsg').className = 'hint'; $('syncMsg').textContent = ''; renderLines();
-  tapLabel(); $('tapBtn').scrollIntoView({ block: 'center', behavior: 'smooth' });
-  setTimeout(() => { if (tapI >= 0 && (media.paused || media.currentTime < .2)) { $('syncMsg').className = 'err'; $('syncMsg').textContent = 'الأغنية ما اشتغلت في جوالك. اضغط "تشغيل الأغنية" وبعدين اضغط زر السطر.'; } }, 1500);
-});
-let lastTap = 0;
-function tapLabel() { const n = lyricLines().length; $('tapBtn').textContent = tapI >= 0 && tapI < n ? `السطر ${AR(tapI + 1)} من ${AR(n)} — اضغط هنا` : 'السطر الجاي'; }
-function onTap(e) {
-  if (e.cancelable) e.preventDefault();
-  const now = performance.now(); if (now - lastTap < 250) return; lastTap = now;
-  const L = lyricLines(); if (tapI < 0 || tapI >= L.length) return;
-  if (media.paused) playMedia();
-  const t = media.currentTime;
-  if (tapI > 0 && S.times[tapI - 1]) S.times[tapI - 1].end = t;
-  S.times[tapI] = { start: t, end: Math.min(media.duration || t + 8, t + 8) };
-  tapI++; save(); renderLines(); tapLabel();
-  const cur = $('lines').children[tapI - 1]; if (cur) { cur.classList.add('flash'); cur.scrollIntoView({ block: 'nearest' }); }
-  if (navigator.vibrate) try { navigator.vibrate(30); } catch (_) { }
-  if (tapI >= L.length) { tapI = -1; $('tapBtn').hidden = true; $('tapHint').hidden = true; tapLabel(); $('syncMsg').className = 'okline'; $('syncMsg').textContent = '✓ خلصت كل الأسطر. شغّل الأغنية واتأكد.'; }
-}
-for (const ev of (window.PointerEvent ? ['pointerdown'] : ['touchstart', 'mousedown'])) $('tapBtn').addEventListener(ev, onTap, { passive: false });
-$('tapBtn').addEventListener('click', onTap);
-$('playPause').addEventListener('click', () => { if (media.paused) playMedia(); else media.pause(); });
+$('playPause').addEventListener('click', () => { if (media.paused) { if (media.ended) media.currentTime = 0; playMedia(); } else media.pause(); });
+$('back5').addEventListener('click', () => { media.currentTime = Math.max(0, media.currentTime - 5); });
+$('seek').addEventListener('input', e => { media.currentTime = +e.target.value; });
 media.addEventListener('play', () => { $('playPause').textContent = 'إيقاف'; $('pvPlay').textContent = 'إيقاف المعاينة'; });
 media.addEventListener('pause', () => { $('playPause').textContent = 'تشغيل الأغنية'; $('pvPlay').textContent = 'تشغيل المعاينة'; });
+media.addEventListener('durationchange', () => { $('seek').max = isFinite(media.duration) ? media.duration : 1; $('tDur').textContent = fmtS(media.duration); if (S.items.length) fixEnds(); });
 $('next4').addEventListener('click', () => go(5));
-let tapI = -1;
 
 /* ---------- audio routing (needed to record the sound) ---------- */
 let AC = null, srcNode = null, recDest = null;
@@ -252,6 +221,7 @@ function frame(now) {
     const t = media.currentTime, L = scriptLines(); let cur = -1;
     L.forEach((l, i) => { if (t >= l.start && t < l.end + .6) cur = i; });
     $('nowLine').textContent = cur >= 0 ? L[cur].text : '';
+    $('tNow').textContent = fmt(t); if (document.activeElement !== $('seek')) $('seek').value = t;
     [...$('lines').children].forEach((li, i) => li.classList.toggle('now', i === cur));
   }
   if (recording) $('expProg').value = media.duration ? media.currentTime / media.duration : 0;
@@ -264,7 +234,9 @@ function frame(now) {
   if (d) Object.assign(S, d, { hasMedia: false });
   const m = await DB.get('media');
   if (m) setMedia(m, S.fileName);
-  $('inName').value = S.name; $('inArtist').value = S.artist; $('inLyrics').value = S.lyrics;
+  if (!Array.isArray(S.items)) S.items = [];
+  delete S.lyrics; delete S.times;
+  $('inName').value = S.name; $('inArtist').value = S.artist;
   E.loadImage(TPL[S.tpl]);
   await document.fonts.load('700 40px Ruqaa'); await document.fonts.load('700 40px Amiri'); await document.fonts.load('700 40px Cairo');
   go(S.hasMedia ? Math.min(S.step || 1, 5) : 1);

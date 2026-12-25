@@ -66,9 +66,17 @@ label.f textarea{min-height:220px;line-height:1.9;resize:vertical}
 .lines .tx{font-family:Ruqaa;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lines .tm{font-size:15px;color:var(--mute);direction:ltr;min-width:54px;text-align:center}
 .lines .ctl{display:flex;gap:4px}
+.lines .tm.ib{display:flex;align-items:center;gap:3px;direction:ltr;font-size:14px;color:var(--ink)}
+.lines .tm.ib svg{width:14px;height:14px}
 .ib{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);display:grid;place-items:center;font-size:18px}
 .ib svg{width:20px;height:20px}
-.tap{min-height:110px;font-size:26px}
+.tap{min-height:96px;font-size:26px}
+.clock{display:flex;align-items:center;gap:10px;direction:ltr;margin-top:8px;font-size:15px;color:var(--mute)}
+.clock input{flex:1;accent-color:var(--gold)}
+#tNow{color:var(--ink);min-width:58px}
+.editor{margin-top:12px;padding:12px;border-radius:14px;border:1px solid var(--gold);background:rgba(226,200,143,.08)}
+.lines .tx{cursor:pointer}
+.ib.del{color:#f08a8a}.ib.sure{background:#c0392b;color:#fff}
 .now-line{font-family:Ruqaa;font-size:28px;text-align:center;min-height:52px;color:var(--gold)}
 progress{width:100%;height:16px;accent-color:var(--gold)}
 .hint{font-size:14px;color:var(--mute);margin-top:6px}
@@ -78,8 +86,8 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
 <nav class="steps" id="steps" aria-label="الخطوات">
   <button type="button" data-s="1"><b>١</b>الأغنية</button>
   <button type="button" data-s="2"><b>٢</b>القالب</button>
-  <button type="button" data-s="3"><b>٣</b>الكلمات</button>
-  <button type="button" data-s="4"><b>٤</b>المزامنة</button>
+  <button type="button" data-s="3"><b>٣</b>البيانات</button>
+  <button type="button" data-s="4"><b>٤</b>الكلمات</button>
   <button type="button" data-s="5"><b>٥</b>التصدير</button>
 </nav>
 
@@ -115,23 +123,26 @@ progress{width:100%;height:16px;accent-color:var(--gold)}
   <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="t2">المبدع وقاص هارون</span></div>
   <label class="f">اسم الأغنية<input id="inName" autocomplete="off"></label>
   <label class="f">اسم صاحب الأغنية الأصلية<input id="inArtist" autocomplete="off"></label>
-  <label class="f">كلمات الأغنية (كل سطر في سطر لوحده)<textarea id="inLyrics"></textarea></label>
-  <div class="row"><button class="big" id="next3">التالي: المزامنة</button></div>
+  <div class="row"><button class="big" id="next3">التالي: الكلمات</button></div>
 </section>
 
 <!-- 4: sync -->
 <section id="s4" hidden>
-  <h2>٤. مزامنة الكلمات مع الغناء</h2>
-  <button class="big" id="autoSync">مزامنة تلقائية</button>
-  <p class="hint" id="syncMsg"></p>
+  <h2>٤. الكلمات مع الأغنية</h2>
+  <p class="hint">شغّل الأغنية، وكل ما يبدأ كوبليه أو سطر جديد اضغط «إضافة سطر» واكتب كلامه.</p>
   <div class="card">
     <div class="now-line" id="nowLine"></div>
+    <div class="clock"><span id="tNow">0:00.0</span><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="مكان الأغنية"><span id="tDur">0:00</span></div>
     <div class="row" style="margin-top:6px">
+      <button class="big alt" id="back5" aria-label="رجوع ٥ ثواني">⟲ ٥ث</button>
       <button class="big alt" id="playPause">تشغيل الأغنية</button>
-      <button class="big alt" id="tapStart">تصحيح بالضغط</button>
     </div>
-    <button class="big tap" id="tapBtn" hidden style="margin-top:12px">السطر الجاي</button>
-    <p class="hint" id="tapHint" hidden>اضغط "السطر الجاي" أول ما المغني يبدأ كل سطر.</p>
+    <button class="big tap" id="addLine" style="margin-top:12px">➕ إضافة سطر</button>
+    <div id="editor" class="editor" hidden>
+      <label class="f"><span id="edLabel">كلام السطر</span><input id="edText" autocomplete="off" enterkeyhint="done"></label>
+      <div class="row"><button class="big" id="edSave">حفظ وكمّل</button><button class="big alt" id="edCancel">إلغاء</button></div>
+    </div>
+    <p class="hint" id="syncMsg"></p>
   </div>
   <ol class="lines" id="lines"></ol>
   <div class="row"><button class="big" id="next4">التالي: المعاينة والتصدير</button></div>
