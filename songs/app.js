@@ -8,7 +8,7 @@ const media = $('media');
 const DEMO = { name: 'اسم الأغنية', artist: 'صاحب الأغنية', lines: ['هنا بيظهر سطر الكلمات', 'كل حرف بيتحرك لوحده', 'وكل قالب بحركة مختلفة'] };
 
 /* ---------- state + draft saved in this browser (IndexedDB) ---------- */
-const S = { step: 1, tpl: 0, name: '', artist: '', items: [], fileName: '', hasMedia: false };
+const S = { step: 1, tpl: 0, name: '', artist: '', items: [], fileName: '', fileSize: 0, hasMedia: false };
 let mediaBlob = null, mediaURL = '';
 const DB = (() => {
   let p = null;
@@ -36,7 +36,7 @@ function demoState(t) {
 const stepBtns = [...$('steps').querySelectorAll('button')];
 function canGo(n) { if (n >= 2 && !S.hasMedia) return false; if (n >= 4 && !(S.name.trim() && S.artist.trim())) return false; if (n >= 5 && !S.items.length) return false; return true; }
 function go(n) {
-  if (recording) return;
+  if (recording || fastJob) return;
   if (!canGo(n)) {
     if (!S.hasMedia) go(1); else if (!(S.name.trim() && S.artist.trim())) go(3);
     else { go(4); const m = $('syncMsg'); m.className = 'err'; m.textContent = 'أضف سطر واحد على الأقل قبل التصدير.'; }
@@ -48,7 +48,7 @@ function go(n) {
   for (let i = 1; i <= 5; i++) $('s' + i).hidden = i !== n;
   stepBtns.forEach((b, i) => { b.toggleAttribute('aria-current', i + 1 === n); if (i + 1 === n) b.setAttribute('aria-current', 'step'); b.classList.toggle('done', i + 1 < n); });
   if (n === 2) { $('hold2').appendChild(cv); markTpl(); }
-  if (n === 5) { $('hold5').appendChild(cv); media.pause(); media.currentTime = 0; $('doneBox').hidden = true; }
+  if (n === 5) { $('hold5').appendChild(cv); media.pause(); media.currentTime = 0; $('doneBox').hidden = !(outBlob && outSig === sig()); }
   if (n === 4) renderLines();
   scrollTo({ top: 0 });
 }
@@ -59,12 +59,17 @@ function setMedia(blob, name) {
   mediaBlob = blob; if (mediaURL) URL.revokeObjectURL(mediaURL);
   mediaURL = URL.createObjectURL(blob); media.src = mediaURL; media.load();
   S.hasMedia = true; S.fileName = name || S.fileName;
+  media.onerror = () => { if (!media.src || media.src !== mediaURL || !media.error) return; S.hasMedia = false; $('next1').disabled = true; $('fileInfo').hidden = false; $('fileInfo').textContent = 'الملف ده ما اشتغل في جوالك. جرّب فيديو تاني (MP4 أو MOV).'; if (S.step > 1) go(1); };
   media.onloadedmetadata = () => { $('fileInfo').hidden = false; $('fileInfo').innerHTML = ''; const p = document.createElement('p'); p.className = 'okline'; p.textContent = '✓ ' + S.fileName; const d = document.createElement('p'); d.className = 'muted'; d.textContent = 'المدة: ' + fmt(media.duration); $('fileInfo').append(p, d); };
   $('next1').disabled = false;
 }
 $('file').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
-  S.items = []; setMedia(f, f.name); DB.set('media', f); save();
+  // the same song picked again keeps its lines; a different song starts clean
+  if (!(f.name === S.fileName && f.size === S.fileSize)) S.items = [];
+  S.fileSize = f.size; outBlob = null; outFile = null;
+  setMedia(f, f.name); DB.set('media', f); save();
+  e.target.value = '';
 });
 $('next1').addEventListener('click', () => go(2));
 $('newProj').addEventListener('click', async () => {
@@ -168,7 +173,8 @@ function pickType() {
   const list = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return list.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 }
-let outBlob = null, outName = '';
+let outBlob = null, outName = '', outSig = '';
+const sig = () => JSON.stringify([S.tpl, S.name, S.artist, S.items, $('hdQ').checked, S.fileName, S.fileSize]);
 const FPS = 24;
 const QUAL = { fast: { w: 720, h: 1280, br: 1.4e6 }, hd: { w: 1080, h: 1920, br: 1.8e6 } };
 let fastJob = null, fastWhy = ''; // {cancel:false} while the fast export runs
@@ -176,7 +182,7 @@ function exportUI(on) {
   $('expBox').hidden = !on; $('exportBtn').disabled = on; if (on) { $('doneBox').hidden = true; $('expProg').value = 0; }
 }
 function finishExport(blob) {
-  outBlob = blob;
+  outBlob = blob; outSig = sig();
   const mt = (blob.type || 'video/mp4').split(';')[0], ext = mt.includes('mp4') ? 'mp4' : 'webm';
   outName = ((S.name || 'اغنية').replace(/[\\/:*?"<>|]/g, '').trim() || 'اغنية') + ' - قالب ' + (S.tpl + 1) + '.' + ext;
   outFile = new File([blob], outName, { type: mt });
@@ -185,8 +191,16 @@ function finishExport(blob) {
   $('shareBtn').hidden = !canShare;
   $('dlBtn').classList.toggle('alt', canShare);
   $('saveHint').hidden = !canShare;
+  $('ttBtn').hidden = !canShare; $('capBox').hidden = false; $('capText').textContent = caption(); $('ttHint').hidden = true;
 }
 let outFile = null;
+const tag = t => '#' + String(t || '').trim().replace(/[^\p{L}\p{N}\s_]/gu, '').trim().replace(/\s+/g, '_');
+function caption() { const a = [S.name && tag(S.name), '#وقاص_هارون'].filter(x => x && x.length > 1); return [...new Set(a)].join(' '); }
+function copyText(t) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).catch(() => legacyCopy(t)); return; } } catch (e) { }
+  legacyCopy(t);
+}
+function legacyCopy(t) { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { } ta.remove(); }
 const fmtEta = s => !isFinite(s) ? '' : s < 60 ? `باقي حوالي ${AR(Math.max(1, Math.round(s)))} ثانية` : `باقي حوالي ${AR(Math.round(s / 60))} دقيقة`;
 $('exportBtn').addEventListener('click', async () => {
   if (recording || fastJob) return;
@@ -196,6 +210,7 @@ $('exportBtn').addEventListener('click', async () => {
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch (e) { }
   await E.loadImage(T); await document.fonts.ready;
   media.pause();
+  if (!isFinite(media.duration)) await new Promise(r => { media.addEventListener('loadedmetadata', r, { once: true }); setTimeout(r, 5000); });
   const dur = media.duration, q = $('hdQ').checked ? QUAL.hd : QUAL.fast;
   // 1) fast path: draw frames as fast as possible and encode with the phone's video encoder
   if (window.FastExport && isFinite(dur) && dur > 0) {
@@ -246,6 +261,17 @@ $('dlBtn').addEventListener('click', async () => {
   if (DL) { try { await DL.save({ filename: outName, data: outBlob }); return; } catch (e) { if (e && /declin|cancel|abort/i.test(e.code + ' ' + e.message)) return; } }
   const u = URL.createObjectURL(outBlob), a = document.createElement('a'); a.href = u; a.download = outName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 120000);
 });
+$('ttBtn').addEventListener('click', async () => {
+  if (!outFile) return;
+  const cap = caption();
+  copyText(cap); $('ttHint').hidden = false;
+  try { await navigator.share({ files: [outFile], text: cap }); }
+  catch (e) {
+    if (e && e.name === 'AbortError') return;
+    try { await navigator.share({ files: [outFile] }); } catch (e2) { if (e2 && e2.name !== 'AbortError') $('doneMsg').textContent = 'ما قدرت أفتح القائمة. نزّل الفيديو وافتحه من تيك توك.'; }
+  }
+});
+$('capCopy').addEventListener('click', () => { copyText(caption()); $('capCopy').textContent = 'اتنسخ ✓'; setTimeout(() => $('capCopy').textContent = 'نسخ', 2000); });
 $('shareBtn').addEventListener('click', async () => { if (!outFile) return; try { await navigator.share({ files: [outFile] }); } catch (e) { if (e && e.name !== 'AbortError') { $('doneMsg').textContent = 'ما قدرت أفتح الحفظ. استخدم زر التنزيل.'; } } });
 
 let DL = null;
