@@ -278,7 +278,7 @@ function frame(now) {
   delete S.lyrics; delete S.times;
   $('inName').value = S.name; $('inArtist').value = S.artist;
   E.loadImage(TPL[S.tpl]);
-  await document.fonts.load('700 40px Ruqaa'); await document.fonts.load('700 40px Amiri'); await document.fonts.load('700 40px Cairo');
+  await document.fonts.load('700 40px Mateen'); await document.fonts.load('700 40px Amiri'); await document.fonts.load('700 40px Cairo');
   go(S.hasMedia ? Math.min(S.step || 1, 5) : 1);
   window.__ready = true;
   requestAnimationFrame(frame);

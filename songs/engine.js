@@ -435,7 +435,7 @@ function ornament(ctx, P, y, half) {
 
 
 /* ---------- the title block: creator name, divider, song name in a cartouche, artist badge ---------- */
-const FONTS = { song: 'Ruqaa', artist: 'Amiri', lyric: 'Ruqaa' };
+const FONTS = { song: 'Mateen', artist: 'Mateen', lyric: 'Mateen' };
 const Y_NAME = 806, Y_DIV = 902, Y_SONG = 1022, Y_ART = 1192;
 function cartouche(ctx, cx, cy, w, h) {
   const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, n = h * .42, r = 18;
