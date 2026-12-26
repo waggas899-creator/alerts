@@ -175,7 +175,7 @@ function stopPlayback() { if (!recording) media.pause(); }
 $('pvPlay').addEventListener('click', () => { if (media.paused) { if (media.ended) media.currentTime = 0; playMedia(); } else media.pause(); });
 let recording = null;
 function pickType() {
-  const list = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  const list = ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=h264,aac', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return list.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 }
 let outBlob = null, outName = '', outSig = '';
@@ -186,8 +186,32 @@ let fastJob = null, fastWhy = ''; // {cancel:false} while the fast export runs
 function exportUI(on) {
   $('expBox').hidden = !on; $('exportBtn').disabled = on; if (on) { $('doneBox').hidden = true; $('expProg').value = 0; }
 }
+/* look inside the finished file: is there sound, and is it AAC (the kind TikTok reads everywhere)? */
+async function checkOutput(blob) {
+  const mt = blob.type || '';
+  if (!/mp4/.test(mt)) return { ok: false, why: 'webm' };
+  try {
+    const f = MP4Box.createFile(); let info = null; f.onReady = i => { info = i; };
+    for (let pos = 0; pos < blob.size && !info;) {
+      const end = Math.min(blob.size, pos + (1 << 20)); const ab = await blob.slice(pos, end).arrayBuffer(); ab.fileStart = pos;
+      const nx = f.appendBuffer(ab); pos = typeof nx === 'number' && nx > pos ? nx : end;
+    }
+    if (!info) return { ok: true };
+    const a = (info.audioTracks || [])[0];
+    if (!a) return { ok: false, why: 'nosound' };
+    if (!/^mp4a/.test(a.codec)) return { ok: false, why: 'codec', codec: a.codec };
+    return { ok: true };
+  } catch (e) { return { ok: true }; }
+}
 function finishExport(blob) {
   outBlob = blob; outSig = sig();
+  $('doneWarn').hidden = true;
+  checkOutput(blob).then(r => {
+    if (r.ok || outBlob !== blob) return;
+    $('doneWarn').hidden = false;
+    $('doneWarn').textContent = r.why === 'nosound' ? '⚠️ الفيديو طلع بدون صوت. صدّره تاني، ولو اتكرر جرّب Chrome أو جوال تاني.'
+      : '⚠️ جوالك طلّع الصوت بصيغة (' + (r.codec || 'WebM') + ') وتيك توك ممكن ما يقراها فيطلع الفيديو بدون صوت. الأحسن تصدّر من جوال تاني أو تحدّث المتصفح.';
+  });
   const mt = (blob.type || 'video/mp4').split(';')[0], ext = mt.includes('mp4') ? 'mp4' : 'webm';
   outName = ((S.name || 'اغنية').replace(/[\\/:*?"<>|]/g, '').trim() || 'اغنية') + ' - قالب ' + (S.tpl + 1) + '.' + ext;
   outFile = new File([blob], outName, { type: mt });
@@ -210,7 +234,9 @@ const fmtEta = s => !isFinite(s) ? '' : s < 60 ? `باقي حوالي ${AR(Math.
 $('exportBtn').addEventListener('click', async () => {
   if (recording || fastJob) return;
   const T = TPL[S.tpl];
-  try { audioGraph(); AC.resume().catch(() => { }); } catch (e) { } // ready for the real-time fallback (needs the tap)
+  // the sound route for the real-time fallback is only made when that fallback is certain or already made:
+  // routing the song through it for nothing can leave the preview silent on some iPhones
+  try { if (!window.VideoEncoder || AC) { audioGraph(); AC.resume().catch(() => { }); } } catch (e) { }
   exportUI(true); $('expMsg').textContent = 'بيجهّز…';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch (e) { }
   await E.loadImage(T); await document.fonts.ready;
@@ -242,6 +268,7 @@ $('exportBtn').addEventListener('click', async () => {
     }
   }
   // 2) fallback: record the canvas and the sound while the song plays once
+  try { if (!AC) audioGraph(); AC.resume().catch(() => { }); } catch (e) { }
   if (!window.MediaRecorder || !cv.captureStream || !recDest) { $('expMsg').textContent = 'المتصفح ده ما بيدعم التصدير. حدّث الجوال أو جرّب Chrome.'; $('exportBtn').disabled = false; return; }
   const type = pickType();
   cv.width = q.w; cv.height = q.h;
@@ -257,6 +284,19 @@ $('exportBtn').addEventListener('click', async () => {
   };
   if (media.currentTime > 0) await new Promise(r => { media.addEventListener('seeked', r, { once: true }); media.currentTime = 0; setTimeout(r, 2000); });
   rec.start(1000);
+  // if no sound reaches the recorder in the first seconds, stop instead of making a silent video
+  try {
+    const an = AC.createAnalyser(); an.fftSize = 2048; srcNode.connect(an); const buf = new Float32Array(an.fftSize); let heard = 0, checks = 0;
+    const iv = setInterval(() => {
+      if (recording !== rec) { clearInterval(iv); try { srcNode.disconnect(an); } catch (e) { } return; }
+      if (media.paused) return;
+      an.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v));
+      if (m > 1e-3) heard++; checks++;
+      if (heard) { clearInterval(iv); try { srcNode.disconnect(an); } catch (e) { } return; }
+      if (checks >= 16 && AC.state !== 'running') AC.resume().catch(() => { });
+      if (checks >= 24) { clearInterval(iv); rec._cancel = true; media.pause(); rec.stop(); setTimeout(() => { $('expBox').hidden = false; $('expProg').value = 0; $('expMsg').textContent = 'الصوت ما وصل للتسجيل في جوالك، فوقّفت التصدير عشان ما يطلع فيديو بدون صوت. اقفل التطبيق وافتحه تاني وجرّب، ولو اتكرر جرّب Chrome.'; }, 60); }
+    }, 250);
+  } catch (e) { }
   media.onended = () => { if (recording === rec) setTimeout(() => rec.state !== 'inactive' && rec.stop(), 300); };
   try { await playMedia(); } catch (e) { rec._cancel = true; rec.stop(); }
 });
@@ -328,7 +368,7 @@ window.__S = S; window.__go = go;
 /* ---------- updates reach everyone by themselves ----------
    The page checks the published version number; when a newer one is up it reloads itself
    (the project is saved in the phone, so nothing is lost). Never in the middle of an export or while typing a line. */
-const APP_V = 24;
+const APP_V = 25;
 let updWaiting = false;
 async function checkUpdate() {
   try {

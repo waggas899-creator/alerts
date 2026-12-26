@@ -23,7 +23,8 @@
     if (!info) { try { file.flush(); } catch (e) { } }
     if (err) throw new Error('demux: ' + err);
     if (!info) throw new Error('demux: no index');
-    const tr = (info.audioTracks || [])[0];
+    // iPhones can store a spatial-audio track first and a normal AAC one next: take the AAC stereo/mono one
+    const ats = info.audioTracks || [], tr = ats.find(t => /^mp4a\.40\.2/.test(t.codec) && (t.audio ? t.audio.channel_count <= 2 : true)) || ats.find(t => /^mp4a/.test(t.codec)) || ats[0];
     if (!tr) throw new Error('no audio track');
     if (!/^mp4a\.40\./.test(tr.codec)) throw new Error('audio is ' + tr.codec);
     const trak = file.getTrackById(tr.id);
@@ -98,6 +99,73 @@
   }
 
   /* opts: {canvas, draw(t), duration, blob, fps, bitrate, onProgress(p, eta), isCancelled()} */
+  /* AAC setup bytes → object type, sample rate and channels (so the file says exactly what the sound is) */
+  function parseAsc(asc) {
+    try {
+      let bit = 0; const rd = n => { let v = 0; for (let i = 0; i < n; i++) { v = (v << 1) | ((asc[bit >> 3] >> (7 - (bit & 7))) & 1); bit++; } return v; };
+      let aot = rd(5); if (aot === 31) aot = 32 + rd(6);
+      const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+      const fi = rd(4), sr = fi === 15 ? rd(24) : RATES[fi];
+      const ch = rd(4);
+      return { aot, sr, ch };
+    } catch (e) { return null; }
+  }
+
+  /* Sound that isn't plain AAC (Opus, MP3, HE-AAC…): decode it and encode it again as AAC
+     (or Opus when the phone has no AAC encoder). */
+  async function encodeAudio(blob, duration) {
+    if (!window.AudioEncoder || !window.AudioData) throw new Error('no audio encoder');
+    const buf = await blob.arrayBuffer();
+    const C = window.AudioContext || window.webkitAudioContext;
+    const ac = new C();
+    let ab;
+    try { ab = await new Promise((res, rej) => { const p = ac.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); }); }
+    finally { try { ac.close(); } catch (e) { } }
+    const ch = Math.min(2, ab.numberOfChannels);
+    let cfg = null, codec = 'aac';
+    for (const [c, sr, k] of [['mp4a.40.2', ab.sampleRate, 'aac'], ['mp4a.40.2', 48000, 'aac'], ['mp4a.40.2', 44100, 'aac'], ['opus', 48000, 'opus']]) {
+      const t = { codec: c, sampleRate: sr, numberOfChannels: ch, bitrate: 160000 };
+      try { const r = await AudioEncoder.isConfigSupported(t); if (r && r.supported) { cfg = t; codec = k; break; } } catch (e) { }
+    }
+    if (!cfg) throw new Error('no aac/opus encoder');
+    let pcm = [...Array(ch)].map((_, i) => ab.getChannelData(i)), rate = ab.sampleRate;
+    if (cfg.sampleRate !== rate) { // resample once with the browser
+      const O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const oc = new O(ch, Math.ceil(ab.duration * cfg.sampleRate), cfg.sampleRate);
+      const src = oc.createBufferSource(); src.buffer = ab; src.connect(oc.destination); src.start();
+      const rb = await oc.startRendering(); pcm = [...Array(ch)].map((_, i) => rb.getChannelData(i)); rate = cfg.sampleRate;
+    }
+    const out = []; let meta = null, err = null;
+    const enc = new AudioEncoder({ output: (chunk, m) => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); out.push({ data: d, ts: chunk.timestamp, dur: chunk.duration || 0, type: chunk.type }); if (m && m.decoderConfig && !meta) meta = m.decoderConfig; }, error: e => { err = e; } });
+    enc.configure(cfg);
+    const N = Math.min(pcm[0].length, Math.ceil((duration + .2) * rate)), step = 4096;
+    for (let i = 0; i < N; i += step) {
+      const n = Math.min(step, N - i), planar = new Float32Array(n * ch);
+      for (let c = 0; c < ch; c++) planar.set(pcm[c].subarray(i, i + n), c * n);
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(i / rate * 1e6), data: planar });
+      enc.encode(ad); ad.close();
+      if (enc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 0));
+      if (err) throw err;
+    }
+    await enc.flush(); enc.close();
+    if (err) throw err;
+    if (!out.length) throw new Error('audio encode empty');
+    const t0 = out[0].ts; out.forEach(o => { o.ts = Math.max(0, o.ts - t0); });
+    return { mux: codec, codec: cfg.codec, channels: ch, sampleRate: rate, samples: out, meta: meta || { codec: cfg.codec, numberOfChannels: ch, sampleRate: rate } };
+  }
+
+  async function getAudio(blob, duration) {
+    try {
+      const a = await demuxAudio(blob), info = parseAsc(a.asc);
+      // plain AAC-LC is copied as it is (fast, no quality loss); HE-AAC and odd setups are re-encoded
+      if (info && info.aot === 2 && info.sr && info.ch >= 1 && info.ch <= 2) {
+        return { mux: 'aac', codec: 'mp4a.40.2', channels: info.ch, sampleRate: info.sr, samples: a.samples, meta: { codec: 'mp4a.40.2', numberOfChannels: info.ch, sampleRate: info.sr, description: a.asc } };
+      }
+    } catch (e) { }
+    return encodeAudio(blob, duration);
+  }
+
+  /* opts: {draw(ctx,t), duration, blob, fps, bitrate, width, height, onProgress(p, eta), isCancelled(), preview(canvas)} */
   async function run(opts) {
     const { draw, duration, blob, fps = 30, bitrate = 2.5e6, onProgress, isCancelled, width, height, preview } = opts;
     if (!window.VideoEncoder || !window.VideoFrame || !window.Mp4Muxer) throw new Error('no webcodecs');
@@ -106,19 +174,20 @@
     const cx = canvas.getContext('2d');
     const cfg = await pickVideoConfig(W, H, fps, bitrate);
     if (!cfg) throw new Error('no h264 encoder');
-    const audio = await demuxAudio(blob);
+    const audio = await getAudio(blob, duration);
     const target = new Mp4Muxer.ArrayBufferTarget();
     const muxer = new Mp4Muxer.Muxer({
       target, fastStart: 'in-memory',
       video: { codec: 'avc', width: W, height: H, frameRate: fps },
-      audio: { codec: 'aac', numberOfChannels: audio.channels, sampleRate: audio.sampleRate },
+      audio: { codec: audio.mux, numberOfChannels: audio.channels, sampleRate: audio.sampleRate },
     });
     let encErr = null;
     const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { encErr = e; } });
     enc.configure(cfg);
-    const aMeta = { decoderConfig: { codec: audio.codec, numberOfChannels: audio.channels, sampleRate: audio.sampleRate, description: audio.asc } };
+    const aMeta = { decoderConfig: audio.meta };
     const total = Math.max(1, Math.ceil(duration * fps)), gop = fps * 2, us = 1e6 / fps;
     let ai = 0; const t0 = performance.now();
+    const addA = s => muxer.addAudioChunkRaw(s.data, 'key', s.ts, s.dur, ai === 1 ? aMeta : undefined);
     for (let i = 0; i < total; i++) {
       if (isCancelled && isCancelled()) { try { enc.close(); } catch (e) { } return null; }
       if (encErr) throw encErr;
@@ -128,7 +197,7 @@
       enc.encode(frame, { keyFrame: i % gop === 0 });
       frame.close();
       // audio up to this moment, interleaved for a tidy file
-      while (ai < audio.samples.length && audio.samples[ai].ts <= (i + 1) * us) { const s = audio.samples[ai++]; muxer.addAudioChunkRaw(s.data, 'key', s.ts, s.dur, ai === 1 ? aMeta : undefined); }
+      while (ai < audio.samples.length && audio.samples[ai].ts <= (i + 1) * us) { ai++; addA(audio.samples[ai - 1]); }
       while (enc.encodeQueueSize > 6) await new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; enc.addEventListener ? enc.addEventListener('dequeue', f, { once: true }) : 0; setTimeout(f, 30); });
       if (i % 25 === 0) {
         if (preview) try { preview(canvas); } catch (e) { }
@@ -139,11 +208,14 @@
     }
     await enc.flush(); enc.close();
     if (encErr) throw encErr;
-    while (ai < audio.samples.length) { const s = audio.samples[ai++]; if (s.ts > duration * 1e6 + 1e5) break; muxer.addAudioChunkRaw(s.data, 'key', s.ts, s.dur, ai === 1 ? aMeta : undefined); }
+    while (ai < audio.samples.length) { if (audio.samples[ai].ts > duration * 1e6 + 1e5) break; ai++; addA(audio.samples[ai - 1]); }
+    if (!ai) throw new Error('no audio written');
     muxer.finalize();
     onProgress && onProgress(1, 0);
-    return new Blob([target.buffer], { type: 'video/mp4' });
+    const out = new Blob([target.buffer], { type: 'video/mp4' });
+    out.audioCodec = audio.codec;
+    return out;
   }
 
-  window.FastExport = { run, demuxAudio, pickVideoConfig };
+  window.FastExport = { run, demuxAudio, pickVideoConfig, parseAsc, getAudio };
 })();
