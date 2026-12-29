@@ -57,8 +57,12 @@ const D = [
   [40, 85, [['flicker', { pts: [[180, 920, 70], [400, 960, 70], [620, 930, 70], [900, 970, 70]], c: 'rgba(255,200,110,1)' }], ['shimmer', { y0: 1000, y1: 1900, c: WARM }], ['stars', { y1: 600, n: 80 }]]],
   [33, 60, [['dust', { c: WARM, n: 35 }], ['birds', { y0: 150, y1: 400 }], ['shimmer', { y0: 650, y1: 1000, c: WARM, n: 40 }]]],
 ];
+// the 20 photos spread over the 50 templates; close-ups smaller, wide shots bigger; a repeat gets another size and height
+const PH = [.48, .58, .58, .44, .44, .52, .56, .5, .4, .66, .42, .56, .42, .42, .48, .42, .42, .46, .5, .5];
+const person = i => { const n = (i * 7) % 20, k = Math.floor(i / 20); return { src: 'person/p' + (n + 1) + '.webp', h: PH[n] * (k === 1 ? 1.08 : k === 2 ? .94 : 1), y: n === 9 ? .74 : (k === 1 ? .63 : .6) }; };
 window.TEMPLATES = D.map(([hue, sat, fx], i) => ({
-  id: 'q' + (i + 1), num: i + 1, img: 'bg/bg' + (i + 1) + '.jpg', thumb: 'thumb/t' + (i + 1) + '.jpg',
+  person: person(i),
+  id: 'q' + (i + 1), num: i + 1, img: 'bg/bg' + (i + 1) + '.jpg', thumb: 'thumb/t' + (i + 1) + '.jpg?v=26',
   hue, sat, fx,
   enter: i % 10, exit: (Math.floor(i / 10) + i) % 5,     // every template gets its own enter/exit pair
   cam: (i * 3 + Math.floor(i / 10)) % 10, frame: (i * 5 + Math.floor(i / 8)) % 8, idle: (i * 2 + Math.floor(i / 5)) % 5,

@@ -573,11 +573,58 @@ function designerAnim(ctx, T, P, name, t) {
 
 /* ---------- picture loading ---------- */
 const imgs = {};
+/* The template picture, with the person photo blended into it once (multiply + opacity, soft edges).
+   It is baked into the picture, so it moves with the camera and costs nothing per frame. */
+function loadPic(src) { return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
+function sideScore(im) { // where the scene is calmer: the person goes there
+  const c = document.createElement('canvas'); c.width = 54; c.height = 96; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 54, 96);
+  const d = g.getImageData(0, 0, 54, 96).data; let L = 0, R = 0, lum = 0, n = 0;
+  for (let y = 15; y < 80; y++) for (let x = 1; x < 54; x++) {
+    const i = (y * 54 + x) * 4, j = i - 4, e = Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]);
+    if (x < 22) L += e; else if (x > 32) R += e; lum += d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; n++;
+  }
+  return { side: L <= R ? 'l' : 'r', lum: lum / n / 255 };
+}
+function bakePerson(bg, pim, spec) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.drawImage(bg, 0, 0, W, H);
+  const sc = sideScore(bg), side = spec.side || sc.side, lum = sc.lum;
+  const ph = H * (spec.h || .5), pw = ph * pim.width / pim.height;
+  const x = side === 'r' ? W - pw * (spec.in || .9) : -pw * (1 - (spec.in || .9)), y = H * (spec.y || .6) - ph;
+  // the photo with soft edges: fades out at the bottom and toward the middle of the screen
+  const m = document.createElement('canvas'); m.width = Math.ceil(pw); m.height = Math.ceil(ph); const mg = m.getContext('2d');
+  if (spec.flip) { mg.translate(m.width, 0); mg.scale(-1, 1); }
+  mg.drawImage(pim, 0, 0, m.width, m.height); mg.setTransform(1, 0, 0, 1, 0, 0);
+  mg.globalCompositeOperation = 'destination-in';
+  let v = mg.createLinearGradient(0, 0, 0, m.height); v.addColorStop(0, 'rgba(0,0,0,1)'); v.addColorStop(.38, 'rgba(0,0,0,1)'); v.addColorStop(.8, 'rgba(0,0,0,0)');
+  mg.fillStyle = v; mg.fillRect(0, 0, m.width, m.height);
+  let hgr = mg.createLinearGradient(0, 0, m.width, 0);
+  if (side === 'r') { hgr.addColorStop(0, 'rgba(0,0,0,0)'); hgr.addColorStop(.45, 'rgba(0,0,0,1)'); hgr.addColorStop(1, 'rgba(0,0,0,1)'); }
+  else { hgr.addColorStop(0, 'rgba(0,0,0,1)'); hgr.addColorStop(.55, 'rgba(0,0,0,1)'); hgr.addColorStop(1, 'rgba(0,0,0,0)'); }
+  mg.fillStyle = hgr; mg.fillRect(0, 0, m.width, m.height);
+  const rad = mg.createRadialGradient(m.width / 2, m.height * .32, 0, m.width / 2, m.height * .32, m.height * .62);
+  rad.addColorStop(0, 'rgba(0,0,0,1)'); rad.addColorStop(.55, 'rgba(0,0,0,1)'); rad.addColorStop(1, 'rgba(0,0,0,0)');
+  mg.fillStyle = rad; mg.fillRect(0, 0, m.width, m.height);
+  // multiply blends him into the colours of the scene; a normal layer at low opacity keeps him visible on dark scenes
+  const mul = spec.mul ?? (lum < .3 ? .2 : lum < .55 ? .33 : .42), op = spec.op ?? (lum < .3 ? .24 : lum < .55 ? .16 : .1);
+  g.globalCompositeOperation = 'multiply'; g.globalAlpha = mul; g.drawImage(m, x, y);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = op; g.drawImage(m, x, y);
+  g.globalAlpha = 1;
+  return c;
+}
+const recent = [];
 function loadImage(T) {
-  if (imgs[T.id]) return imgs[T.id].p;
-  const im = new Image(), rec = { im, ok: false };
-  rec.p = new Promise(res => { im.onload = () => { rec.ok = true; res(); }; im.onerror = () => res(); });
-  im.src = T.img; imgs[T.id] = rec; return rec.p;
+  if (imgs[T.id]) { const k = recent.indexOf(T.id); if (k >= 0) recent.splice(k, 1); recent.push(T.id); return imgs[T.id].p; }
+  const rec = { im: null, ok: false }; imgs[T.id] = rec; recent.push(T.id);
+  // keep only the last few pictures in memory: a phone runs out of memory with fifty full-size pictures
+  while (recent.length > 3) { const old = recent.shift(); const r = imgs[old]; if (r && r.im && r.im.getContext) { r.im.width = r.im.height = 0; } delete imgs[old]; }
+  rec.p = (async () => {
+    const bg = await loadPic(T.img); if (!bg) return;
+    let im = bg;
+    if (T.person) { const pim = await loadPic(T.person.src); if (pim) { try { im = bakePerson(bg, pim, T.person); } catch (e) { } } }
+    rec.im = im; rec.ok = true; // shown only once the photo is blended in, so it never pops in
+  })();
+  return rec.p;
 }
 
 let ovCache = null;
@@ -633,5 +680,5 @@ function render(ctx, T, s, t, scale) {
   }
 }
 
-window.SongEngine = { setDesFont: f => { DES_FONT = f; desCache = null; }, W, H, render, loadImage, palette, FX, LOCK_TOP, LOCK_NAME, ENTER, EXIT, FONTS, lineCache, glyphCache };
+window.SongEngine = { imgs, setDesFont: f => { DES_FONT = f; desCache = null; }, W, H, render, loadImage, palette, FX, LOCK_TOP, LOCK_NAME, ENTER, EXIT, FONTS, lineCache, glyphCache };
 })();
