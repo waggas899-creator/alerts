@@ -368,7 +368,7 @@ window.__S = S; window.__go = go;
 /* ---------- updates reach everyone by themselves ----------
    The page checks the published version number; when a newer one is up it reloads itself
    (the project is saved in the phone, so nothing is lost). Never in the middle of an export or while typing a line. */
-const APP_V = 26;
+const APP_V = 27;
 let updWaiting = false;
 async function checkUpdate() {
   try {

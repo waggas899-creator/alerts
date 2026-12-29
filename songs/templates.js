@@ -62,7 +62,7 @@ const PH = [.48, .58, .58, .44, .44, .52, .56, .5, .4, .66, .42, .56, .42, .42, 
 const person = i => { const n = (i * 7) % 20, k = Math.floor(i / 20); return { src: 'person/p' + (n + 1) + '.webp', h: PH[n] * (k === 1 ? 1.08 : k === 2 ? .94 : 1), y: n === 9 ? .74 : (k === 1 ? .63 : .6) }; };
 window.TEMPLATES = D.map(([hue, sat, fx], i) => ({
   person: person(i),
-  id: 'q' + (i + 1), num: i + 1, img: 'bg/bg' + (i + 1) + '.jpg', thumb: 'thumb/t' + (i + 1) + '.jpg?v=26',
+  id: 'q' + (i + 1), num: i + 1, img: 'bg/bg' + (i + 1) + '.jpg', thumb: 'thumb/t' + (i + 1) + '.jpg?v=27',
   hue, sat, fx,
   enter: i % 10, exit: (Math.floor(i / 10) + i) % 5,     // every template gets its own enter/exit pair
   cam: (i * 3 + Math.floor(i / 10)) % 10, frame: (i * 5 + Math.floor(i / 8)) % 8, idle: (i * 2 + Math.floor(i / 5)) % 5,

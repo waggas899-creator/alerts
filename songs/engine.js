@@ -606,7 +606,7 @@ function bakePerson(bg, pim, spec) {
   rad.addColorStop(0, 'rgba(0,0,0,1)'); rad.addColorStop(.55, 'rgba(0,0,0,1)'); rad.addColorStop(1, 'rgba(0,0,0,0)');
   mg.fillStyle = rad; mg.fillRect(0, 0, m.width, m.height);
   // multiply blends him into the colours of the scene; a normal layer at low opacity keeps him visible on dark scenes
-  const mul = spec.mul ?? (lum < .3 ? .2 : lum < .55 ? .33 : .42), op = spec.op ?? (lum < .3 ? .24 : lum < .55 ? .16 : .1);
+  const mul = spec.mul ?? (lum < .3 ? .3 : lum < .55 ? .5 : .62), op = spec.op ?? (lum < .3 ? .36 : lum < .55 ? .24 : .15);
   g.globalCompositeOperation = 'multiply'; g.globalAlpha = mul; g.drawImage(m, x, y);
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = op; g.drawImage(m, x, y);
   g.globalAlpha = 1;
